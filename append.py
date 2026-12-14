@@ -63,6 +63,12 @@ for k in ("subject", "predicate", "scope", "owner", "id", "supersedes",
           "valid_at"):
     if k in c and c[k] is not None and not isinstance(c[k], str):
         reject(f"{k} must be a string")
+# G6: scope/owner null is not the same as absent. key() defaults only
+# apply when the field is missing, so null reaches sorted() and
+# crashes check.py against '' / 'shared'. Omit the field instead.
+for k in ("scope", "owner"):
+    if k in c and c[k] is None:
+        reject(f"{k} must be a string, not null (omit it for the default)")
 if "hash" in c or "prev_hash" in c:
     reject("hash fields are computed here")
 # Optional fields: owner (default 'shared'), verdict (adjudication label),

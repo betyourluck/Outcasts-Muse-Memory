@@ -63,6 +63,13 @@ def main():
           f"(claims added total {sum(e.get('claims_added', 0) for e in entrance)})")
     print(f"- signatures: {len(signatures)}, verify: "
           f"{'OK' if verify.returncode == 0 else 'FAILED'}")
+    # G7: warnings are counted from stdout, but a crashed checker
+    # (exit 2) prints nothing there — "0 warnings" would be a lie.
+    # The exit code is part of the measurement.
+    print(f"- check exit code: {check.returncode} "
+          f"(0 clean / 1 content / 3 integrity / 2 unreadable or crash)")
+    if check.returncode == 2:
+        print(f"  - CHECKER FAILED: {check.stderr.strip() or 'no stderr'}")
     print(f"- check warnings now: {len(warnings)}")
     for w in warnings:
         print(f"  - {w}")

@@ -326,6 +326,17 @@ def non_string_key_fields_rejected():
             assert code == 1 and "must be a string" in out, (kw, code, out)
             assert L.snapshot() == before and not L.quarantine(), kw
 
+@test
+def null_scope_owner_rejected():
+    # G6: scope/owner null is not absent; it crashed check.py
+    # against '' / 'shared' claims.
+    for kw in ({"scope": None}, {"owner": None}):
+        with Ledger() as L:
+            before = L.snapshot()
+            code, out = L.append(claim(**kw))
+            assert code == 1 and "not null" in out, (kw, code, out)
+            assert L.snapshot() == before and not L.quarantine(), kw
+
 def main():
     try:
         import fcntl  # noqa: F401
