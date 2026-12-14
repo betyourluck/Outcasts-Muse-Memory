@@ -16,7 +16,7 @@ def load_jsonl(name):
     p = HERE / name
     if not p.exists():
         return []
-    return [json.loads(l) for l in p.read_text().splitlines() if l.strip() and not l.strip().startswith("#")]
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip() and not l.strip().startswith("#")]
 
 def main():
     claims = load_jsonl("claims.jsonl")
@@ -43,7 +43,7 @@ def main():
                             capture_output=True, text=True)
 
     memory_md = Path.home() / "MEMORY.md"
-    bullets = sum(1 for l in memory_md.read_text().splitlines()
+    bullets = sum(1 for l in memory_md.read_text(encoding="utf-8").splitlines()
                   if l.strip().startswith("- ")) if memory_md.exists() else 0
 
     permissions = [c for c in active if c.get("predicate", "").startswith("permission")]

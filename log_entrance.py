@@ -15,6 +15,6 @@ record = {
     "claims_added": n,
     "note": note,
 }
-with (Path(__file__).parent / "entrance_log.jsonl").open("a") as f:
+with (Path(__file__).parent / "entrance_log.jsonl").open("a", encoding="utf-8") as f:
     f.write(json.dumps(record, ensure_ascii=False) + "\n")
 print(f"entrance log: claims_added={n}")

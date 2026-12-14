@@ -250,6 +250,9 @@ def main():
         except AssertionError as e:
             failed += 1
             print(f"FAIL {fn.__name__}\n{e}")
+        except Exception as e:  # a crash is a failure, not the end of the run
+            failed += 1
+            print(f"FAIL {fn.__name__}\n{type(e).__name__}: {e}")
     print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
     return 1 if failed else 0
 

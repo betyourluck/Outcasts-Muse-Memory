@@ -22,7 +22,7 @@ NS = "muse-memory-ledger"
 
 def claims():
     out = []
-    for line in LEDGER.read_text().splitlines():
+    for line in LEDGER.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             out.append(json.loads(line))
@@ -47,9 +47,9 @@ def sign():
         f.write(canonical(record)); path = f.name
     subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(KEY), "-n", NS, path],
                    check=True, capture_output=True)
-    record["signature"] = Path(path + ".sig").read_text()
+    record["signature"] = Path(path + ".sig").read_text(encoding="utf-8")
     Path(path).unlink(); Path(path + ".sig").unlink()
-    with SIGS.open("a") as f:
+    with SIGS.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     print(f'signed head={record["head_hash"][:16]}... claims={record["claim_count"]}')
 
@@ -59,14 +59,14 @@ def verify():
     cs = claims()
     hashes = [c["hash"] for c in cs]
     allowed = HERE / "keys" / "allowed_signers"
-    allowed.write_text(f'muse-vm {PUB.read_text().strip()}\n')
+    allowed.write_text(f'muse-vm {PUB.read_text(encoding="utf-8").strip()}\n', encoding="utf-8")
     ok = True
-    records = [json.loads(l) for l in SIGS.read_text().splitlines() if l.strip()]
+    records = [json.loads(l) for l in SIGS.read_text(encoding="utf-8").splitlines() if l.strip()]
     for r in records:
         body = {k: r[k] for k in r if k != "signature"}
         with tempfile.NamedTemporaryFile(delete=False) as f:
             f.write(canonical(body)); path = f.name
-        Path(path + ".sig").write_text(r["signature"])
+        Path(path + ".sig").write_text(r["signature"], encoding="utf-8")
         res = subprocess.run(
             ["ssh-keygen", "-Y", "verify", "-f", str(allowed), "-I", "muse-vm",
              "-n", NS, "-s", path + ".sig"],
