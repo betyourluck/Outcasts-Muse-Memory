@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 4
+  version: 5
   updated: 2026-12-15
   changes:
+    - "v5 (2026-12-15): ミュゼの 16c85d9 に追従。G8 を解消済みにした (test_misc.py の署名の 2 件は SkipTest で SKIP と数える)。TestSuites に集計と終了コードの形を書いた。未解消の食い違いは無い"
     - "v4 (2026-12-15): ミュゼの 35f72f4 に追従。全スクリプトが UTF-8 を明示。テストの一覧 (TestSuites) を足した。新しい食い違い G8 (test_misc.py が NOT RUN を ok と数える) を足した"
     - "v3 (2026-12-15): ミュゼの 2837b27 に追従。G6 (scope / owner の null を入口で拒否) と G7 (ground.py が check の終了コードと CHECKER FAILED を出す) を解消済みにした。未解消の食い違いは無い"
     - "v2 (2026-12-15): ミュゼの 943c8a3 に追従。G5 を解消済みにした (入口で鍵の欄の型を検査、check.py が例外で落ちたら CHECKER_CRASH と exit 2)。check.py の exit 2 に「検査が落ちた」を足した。新しい食い違い G6 (scope / owner が null なら入口を通り check.py が落ちる) と G7 (ground.py が検査の落ちを警告 0 と報告する) を足した"
@@ -219,11 +220,15 @@ GroundingReport:
 TestSuites:
   test_check.py:  {target: check.py, count: 28, host: any}
   test_append.py: {target: append.py, count: 25, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
-  test_misc.py:   {target: "sign.py / ground.py / log_entrance.py", count: 5, host: "POSIX。署名の 2 件は ssh-keygen が要る", added: 35f72f4}
+  test_misc.py:   {target: "sign.py / ground.py / log_entrance.py", count: 5, host: "POSIX。署名の 2 件は ssh-keygen が要る。無ければ SKIP (16c85d9)", added: 35f72f4}
+  reporting:
+    tally: "'N/M passed'。test_misc.py はスキップがあれば ', K skipped' を足し、N にスキップを含めない (16c85d9)"
+    exit: "0 = 失敗なし (スキップがあっても 0)、1 = 失敗あり。test_append.py は fcntl が無いと全体を走らせず NOT RUN と exit 2"
+    note: "スキップは集計行にしか出ず、終了コードでは見えない。終了コードだけで分岐する呼び出し側からは、スキップした実行と全部走った実行が同じに見える"
   known_gap:
     - id: G8
-      status: 未解消
-      text: "test_misc.py の署名の 2 件は ssh-keygen が無いと 'NOT RUN ...' と出して return するだけなので、実行部は ok と数え、集計は 5/5 passed・exit 0 になる。走っていないテストが通ったと数えられる — 緑を単独で出さない、に反する形。test_append.py の fcntl が無い場合は exit 2 で集計を出さない。2026-12-15 に 35f72f4 の上で WSL で再現 (PATH から ssh-keygen を外して実行)"
+      status: "解消 (16c85d9)"
+      text: "test_misc.py の署名の 2 件は ssh-keygen が無いと 'NOT RUN ...' と出して return するだけだったので、実行部は ok と数え、集計は 5/5 passed・exit 0 になる。走っていないテストが通ったと数えられる — 緑を単独で出さない、に反する形。test_append.py の fcntl が無い場合は exit 2 で集計を出さない。2026-12-15 に 35f72f4 の上で WSL で再現 (PATH から ssh-keygen を外して実行)"
 
 # ---------------------------------------------------------------------------
 
@@ -236,4 +241,4 @@ known_gaps_index:
   G5: "解消 (943c8a3)。Claim.known_gap — 文字列でない subject / owner が入ると check.py が TypeError で exit 1 (署名してよい、と同じ数字) だった"
   G6: "解消 (2837b27)。Claim.known_gap — scope / owner が null の claim が入口を通り、check.py が CHECKER_CRASH で exit 2 だった"
   G7: "解消 (2837b27)。GroundingReport.known_gap — check.py が落ちても ground.py は「check warnings now: 0」と報告していた"
-  G8: "未解消。TestSuites.known_gap — test_misc.py が ssh-keygen の無い環境で NOT RUN の 2 件を ok と数え、5/5 passed と出す (再現済み)"
+  G8: "解消 (16c85d9)。TestSuites.known_gap — test_misc.py が ssh-keygen の無い環境で NOT RUN の 2 件を ok と数え、5/5 passed と出していた。今は 3/5 passed, 2 skipped"

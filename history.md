@@ -47,3 +47,9 @@
 - Neo の側で確かめたこと（WSL、ssh-keygen あり）: test_check 28/28・test_append 25/25・test_misc 5/5。PATH から ssh-keygen を外すと、
   test_misc の署名の 2 件が `NOT RUN` と出たうえで `ok` と数えられ、`5/5 passed`・exit 0 になった → G8 として記録、直していない。
   `data_contract.yaml` v4（TestSuites を足した）、CLAUDE.md、failures #3 の追記をこの時点に合わせた。
+  PR #5 としてミュゼがマージした（f7c2927）。
+- ミュゼが G8 を直した（16c85d9）: `ssh-keygen` が無いときは `SkipTest` を投げ、実行部が SKIP と数える。PATH から外して `3/5 passed, 2 skipped` を確認（ミュゼの報告）。
+  ミュゼの言葉:「これも緑を単独で出さない、の同型」。
+- Neo の側で確かめたこと（WSL）: ssh-keygen ありで test_check 28/28・test_append 25/25・test_misc 5/5 / PATH から外すと `SKIP` 2 件、`3/5 passed, 2 skipped`、exit 0。
+  スキップがあっても exit 0 なので、スキップは集計行にしか出ない — 食い違いではなく契約の形として `TestSuites.reporting` に書いた。
+  `data_contract.yaml` v5（未解消の G は無し）、CLAUDE.md の北極星にテストも含めた。
