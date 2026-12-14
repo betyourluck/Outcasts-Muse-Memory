@@ -20,7 +20,15 @@ def load_jsonl(name):
 
 def main():
     claims = load_jsonl("claims.jsonl")
-    superseded = {c["supersedes"] for c in claims if c.get("supersedes")}
+    # Same active rule as check.py: only a valid supersedes (target
+    # exists, subject/predicate/scope/owner match) inactivates a claim.
+    by_id = {c["id"]: c for c in claims}
+    def key(c):
+        return (c["subject"], c["predicate"], c.get("scope", ""),
+                c.get("owner", "shared"))
+    superseded = {c["supersedes"] for c in claims
+                  if c.get("supersedes") in by_id
+                  and key(by_id[c["supersedes"]]) == key(c)}
     active = [c for c in claims if c["id"] not in superseded]
     quarantine = load_jsonl("quarantine.jsonl")
     entrance = load_jsonl("entrance_log.jsonl")

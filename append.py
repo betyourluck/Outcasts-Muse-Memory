@@ -29,7 +29,9 @@ SCOPES = HERE / "scopes.json"
 
 def head_hash():
     prev = "GENESIS"
-    for line in LEDGER.read_text().splitlines():
+    if not LEDGER.exists():
+        return prev
+    for line in LEDGER.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             prev = json.loads(line)["hash"]
@@ -45,6 +47,15 @@ _lock = open(HERE / ".append.lock", "w")
 fcntl.flock(_lock, fcntl.LOCK_EX)
 
 c = json.loads(sys.stdin.read())
+if not isinstance(c, dict):
+    reject("claim must be a JSON object")
+# G1: check.py requires id/subject/predicate/value/valid_at; id is
+# assigned here when absent, the other four must come from the caller.
+# A claim missing one would make every later check.py run exit 2.
+missing_keys = [k for k in ("subject", "predicate", "value", "valid_at")
+                if k not in c or c[k] is None or c[k] == ""]
+if missing_keys:
+    reject(f"missing required keys {missing_keys}")
 if "hash" in c or "prev_hash" in c:
     reject("hash fields are computed here")
 # Optional fields: owner (default 'shared'), verdict (adjudication label),
@@ -75,7 +86,7 @@ if c.get("predicate", "").startswith("permission"):
     if missing:
         record = {"claim": c, "reason": f"permission missing {missing}",
                   "quarantined_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")}
-        with (HERE / "quarantine.jsonl").open("a") as f:
+        with (HERE / "quarantine.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         print(f"quarantined: permission claim missing {missing}")
         sys.exit(2)
@@ -91,13 +102,14 @@ if c.get("evidence_grade") == "decision":
     if missing:
         record = {"claim": c, "reason": f"decision missing {missing}",
                   "quarantined_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")}
-        with (HERE / "quarantine.jsonl").open("a") as f:
+        with (HERE / "quarantine.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
         print(f"quarantined: decision claim missing {missing}")
         sys.exit(2)
 
 existing_ids = set()
-for line in LEDGER.read_text().splitlines():
+for line in (LEDGER.read_text(encoding="utf-8").splitlines()
+             if LEDGER.exists() else []):
     line = line.strip()
     if line and not line.startswith("#"):
         existing_ids.add(json.loads(line)["id"])
@@ -108,7 +120,7 @@ if not c.get("id"):
 if c["id"] in existing_ids:
     reject(f'duplicate claim id {c["id"]}')
 
-registry = json.loads(SCOPES.read_text()) if SCOPES.exists() else {}
+registry = json.loads(SCOPES.read_text(encoding="utf-8")) if SCOPES.exists() else {}
 canonical = registry.get("scopes", {})
 aliases = registry.get("aliases", {})
 scope = c.get("scope", "")
@@ -121,7 +133,7 @@ if scope and scope not in canonical:
         "reason": f"unknown scope {scope!r}",
         "claim": c,
     }
-    with QUARANTINE.open("a") as f:
+    with QUARANTINE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     print(f'QUARANTINED {c["id"]}: unknown scope {scope!r} -> quarantine.jsonl '
           f'(adjudicate: new scope / alias / typo)')
@@ -130,6 +142,6 @@ if scope and scope not in canonical:
 c["prev_hash"] = head_hash()
 body = json.dumps(c, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 c["hash"] = hashlib.sha256(body.encode()).hexdigest()
-with LEDGER.open("a") as f:
+with LEDGER.open("a", encoding="utf-8") as f:
     f.write(json.dumps(c, ensure_ascii=False) + "\n")
 print(f'appended {c["id"]} hash={c["hash"][:16]}...')

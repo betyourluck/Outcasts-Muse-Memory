@@ -292,6 +292,28 @@ def rejections_hold_under_python_optimize():
             assert code == 1 and msg in out, (c, code, out)
             assert L.snapshot() == before and not L.quarantine(), c
 
+@test
+def missing_required_keys_rejected():
+    # G1: a claim missing subject/predicate/value/valid_at must not
+    # enter; one such claim makes every later check.py run exit 2.
+    for k in ("subject", "predicate", "value", "valid_at"):
+        c = claim(); del c[k]
+        with Ledger() as L:
+            before = L.snapshot()
+            code, out = L.append(c)
+            assert code == 1 and "missing required keys" in out, (k, code, out)
+            assert L.snapshot() == before and not L.quarantine(), k
+
+@test
+def missing_ledger_file_first_append_works():
+    # G2: no claims.jsonl yet — first append creates it, genesis-linked.
+    with Ledger() as L:
+        L.ledger.unlink()
+        code, out = L.append(claim())
+        assert code == 0, (code, out)
+        rows = L.claims()
+        assert len(rows) == 1 and rows[0]["prev_hash"] == "GENESIS", rows
+
 def main():
     try:
         import fcntl  # noqa: F401

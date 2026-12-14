@@ -61,9 +61,10 @@ comments). Fields: `id`, `subject`, `predicate`, `scope`, `owner`, `value`,
 (SHA-256 of canonical JSON without `hash`).
 
 Permission claims (predicate starting with `permission`) additionally
-require: `granted_by`, `target`, `expiry_condition`, `revoke_method`,
-`last_restated_at`, `effective_condition`, `effective_judged_by`,
-`filled_by`. Missing any → quarantine.
+require six points: `granted_by`, `target`, `expiry_condition`,
+`revoke_method`, `last_restated_at`, `effective_condition`. Missing any
+→ quarantine. `filled_by` defaults to `muse` when absent;
+`effective_judged_by` records who judges the effective condition.
 
 Decision claims (`evidence_grade` = `decision`) require `decision_reason`
 and `review_condition`. Missing → quarantine.
