@@ -21,6 +21,10 @@ Ed25519 signing and verification.
   `scopes.json` (unknown scope → `quarantine.jsonl`), enforces the six
   required points for permission claims and reason/review for decision
   claims, assigns IDs, links the hash chain. File-locked.
+  Exit codes: 0 = appended, 2 = quarantined, 1 = rejected outright
+  (caller-supplied hash fields, bad verdict / evidence_grade, duplicate
+  ID; nothing written). Rejections are explicit checks, not `assert`, so
+  they hold under `python3 -O` / `PYTHONOPTIMIZE`.
 - `check.py` — contradiction checker. Exit codes: 0 = no problems,
   1 = content problems (contradiction, stale, overlap, permission freshness),
   3 = integrity problems (hash chain, broken supersedes, duplicate ID),
@@ -32,7 +36,13 @@ Ed25519 signing and verification.
   time, plus an explicit list of what is unmeasured.
 - `log_entrance.py` — entrance log for measuring how many hard claims were
   seen vs. formalised (leak rate).
-- `test_check.py` — tests. Run `python3 test_check.py`.
+- `test_check.py` — tests for `check.py`. Run `python3 test_check.py`.
+- `test_append.py` — tests for `append.py`: hash chain (and that a ledger
+  written by `append.py` passes `check.py`), ID assignment, scope aliases
+  and quarantine, permission/decision required points, enum validation.
+  Run `python3 test_append.py`. Needs a POSIX host (`append.py` uses
+  `fcntl`); on Windows it prints `NOT RUN` and exits 2 — use WSL.
+  `sign.py`, `ground.py` and `log_entrance.py` have no tests yet.
 - `scopes.example.json` — example scope registry. Copy to `scopes.json`.
 
 ## Data files (not in this repository)

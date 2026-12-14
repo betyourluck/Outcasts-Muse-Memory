@@ -10,6 +10,13 @@ Entrance rules (scope vocabulary control):
   instead, for weekly adjudication (new scope / alias / typo).
   Rejecting outright would push the writer to squeeze the claim into
   a nearby existing scope, making an exception look normal.
+
+Exit codes: 0 = appended, 2 = quarantined (unknown scope, permission or
+decision missing required points), 1 = rejected outright (malformed
+claim: caller-supplied hash fields, bad verdict / evidence_grade,
+duplicate id); nothing is written anywhere. Rejections are explicit
+checks, not assert statements, so they hold under python3 -O /
+PYTHONOPTIMIZE.
 """
 import fcntl, hashlib, json, re, sys
 from datetime import datetime, timezone
@@ -28,25 +35,30 @@ def head_hash():
             prev = json.loads(line)["hash"]
     return prev
 
+def reject(msg):
+    print(f"rejected: {msg}", file=sys.stderr)
+    sys.exit(1)
+
 # Serialize appends: the daily check and the live chat must not race
 # the hash chain.
 _lock = open(HERE / ".append.lock", "w")
 fcntl.flock(_lock, fcntl.LOCK_EX)
 
 c = json.loads(sys.stdin.read())
-assert "hash" not in c and "prev_hash" not in c, "hash fields are computed here"
+if "hash" in c or "prev_hash" in c:
+    reject("hash fields are computed here")
 # Optional fields: owner (default 'shared'), verdict (adjudication label),
 # review_condition (when the claim may be restated; review_after date is
 # the inspection bell, the condition is the restatement permit).
-if "verdict" in c:
-    assert c["verdict"] in ("exception", "contradiction", "scope_coarse"), \
-        "verdict must be exception / contradiction / scope_coarse"
+if "verdict" in c and c["verdict"] not in (
+        "exception", "contradiction", "scope_coarse"):
+    reject("verdict must be exception / contradiction / scope_coarse")
 # evidence_grade: measured > decision > inference. Adjudication compares
 # grades first; recency only breaks ties within the same grade, so a new
 # inference cannot silently overwrite an old measurement.
-if "evidence_grade" in c:
-    assert c["evidence_grade"] in ("measured", "decision", "inference"), \
-        "evidence_grade must be measured / decision / inference"
+if "evidence_grade" in c and c["evidence_grade"] not in (
+        "measured", "decision", "inference"):
+    reject("evidence_grade must be measured / decision / inference")
 # Permission claims need six points before they enter the ledger:
 # granted_by (who), target (what), expiry_condition (until when / what
 # ends it), revoke_method (how it can be withdrawn), last_restated_at
@@ -93,7 +105,8 @@ if not c.get("id"):
     nums = [int(m.group(1)) for i in existing_ids
             if (m := re.fullmatch(r"c(\d+)", i))]
     c["id"] = f"c{max(nums, default=0) + 1:03d}"
-assert c["id"] not in existing_ids, f'duplicate claim id {c["id"]}' 
+if c["id"] in existing_ids:
+    reject(f'duplicate claim id {c["id"]}')
 
 registry = json.loads(SCOPES.read_text()) if SCOPES.exists() else {}
 canonical = registry.get("scopes", {})
