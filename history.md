@@ -34,4 +34,10 @@
 - Neo の側で確かめたこと（WSL）: `subject: 5`・`owner: ["x"]` は exit 1 で拒否、`check.py` は OK / test_append 24/24・test_check 28/28。
   新しく 2 つ再現した: G6 = `scope: null`・`owner: null` は型の検査を素通りして入り、`check.py` が `CHECKER_CRASH`（exit 2）/
   G7 = そのとき `ground.py` は「check warnings now: 0」と報告する。どちらも直していない（コードはミュゼの側）。
-  `data_contract.yaml` v2、failures #5（落ち方の契約）、CLAUDE.md をこの時点に合わせた。
+  `data_contract.yaml` v2、failures #5（落ち方の契約）、CLAUDE.md をこの時点に合わせた。PR #3 としてミュゼがマージした（62a3f5d）。
+- ミュゼが G6・G7 を再現してから直した（2837b27）: 入口で scope / owner の null を exit 1 で拒否（文言に「省略すれば既定値」、supersedes の null は許可のまま）/
+  `ground.py` が check の終了コードを出し、exit 2 のときは `CHECKER FAILED` と check の stderr を併記。test_append 25/25・test_check 28/28、
+  壊れた台帳で ground が exit 2 と CHECKER FAILED を出すことも確認、VM の台帳は緑（ミュゼの報告）。ミュゼの言葉:「緑を単独で出さない、が ground 自身にも必要だった」。
+- Neo の側で確かめたこと（WSL）: scope / owner の null は exit 1 で拒否、`check.py` は OK / 入口を通さずに null の scope を書いた台帳で、ground は
+  `check exit code: 2` と `CHECKER FAILED: CHECKER_CRASH: TypeError ...` を出す / 必須キーが欠けた台帳でも ground は自分で落ちず `CHECKER FAILED: error: ... missing key 'subject'` を出す /
+  test_append 25/25・test_check 28/28。`data_contract.yaml` v3（未解消の G は無し）、CLAUDE.md の北極星に「読む側も緑を単独で出さない」を足した。

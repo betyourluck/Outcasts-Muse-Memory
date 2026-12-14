@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 2
+  version: 3
   updated: 2026-12-15
   changes:
+    - "v3 (2026-12-15): ミュゼの 2837b27 に追従。G6 (scope / owner の null を入口で拒否) と G7 (ground.py が check の終了コードと CHECKER FAILED を出す) を解消済みにした。未解消の食い違いは無い"
     - "v2 (2026-12-15): ミュゼの 943c8a3 に追従。G5 を解消済みにした (入口で鍵の欄の型を検査、check.py が例外で落ちたら CHECKER_CRASH と exit 2)。check.py の exit 2 に「検査が落ちた」を足した。新しい食い違い G6 (scope / owner が null なら入口を通り check.py が落ちる) と G7 (ground.py が検査の落ちを警告 0 と報告する) を足した"
     - "v1 (2026-12-15): ミュゼの 129b5db に追従。G1〜G4 を解消済みにした (Claim.required_at_entrance、append.py の UTF-8、claims.jsonl が無くても初回追記、README の許可の必須 6 点、ground.py の active)。新しい食い違い G5 (文字列でない subject / owner で check.py が TypeError、exit 1) を足した"
     - "v0 (2026-12-15): コード 1dc9866 から書き起こした。append.py の終了コード 0/1/2 は同 commit の時点の形"
@@ -49,7 +50,7 @@ Claim:
     keys: [subject, predicate, value, valid_at]
     rule: "キーが無い・null・空文字はどれも欠落。check.py が求めるのはキーがあることだけなので、入口のほうが厳しい — value: null や '' の claim は check.py なら読めるが、入口で入れない"
     id: "要求しない。無ければ append.py が振る"
-    types: "subject / predicate / scope / owner / id / supersedes / valid_at は、欄があって null でなければ文字列であること (943c8a3)。null は型の検査を素通りする — scope と owner の null は G6"
+    types: "subject / predicate / scope / owner / id / supersedes / valid_at は、欄があって null でなければ文字列であること (943c8a3)。null は型の検査を素通りするが、scope と owner の null は別に拒否する (2837b27、G6)。省略すれば既定値 ('' / 'shared') になる。supersedes の null は「覆わない」の形なので許可、id の null は振り直す"
   fields:
     id:            {type: string, required_by: [check.py], assigned_by: append.py, rule: "省略すると c + 3 桁 (既存の c\\d+ の最大 + 1)。明示した値はそのまま。重複は append.py が拒否 (exit 1)、check.py は DUPLICATE_ID (exit 3)"}
     subject:       {type: string, required_by: [check.py]}
@@ -78,8 +79,8 @@ Claim:
       status: "解消 (129b5db)"
       text: "append.py は required_by: [check.py] の 5 キーを確かめずに書き込んでいた。subject の無い claim が exit 0 で入り、以後 check.py は exit 2 (台帳が読めない) で全検査が止まった。2026-12-15 に WSL で再現、129b5db の後は exit 1 で拒否されることを確かめた"
     - id: G6
-      status: 未解消
-      text: "型の検査は null を除外するので、scope: null や owner: null の claim が exit 0 で入る。append.py の scope の判定は null を '' と同じに扱って通すが、check.py の key() は c.get('scope', '') で null をそのまま返す。同じ subject/predicate に scope '' (または owner 'shared') の claim があると sorted() が None と str を比べて TypeError、CHECKER_CRASH で exit 2。落ち方は大きく出るようになったが、1 件の書き損じで検査全体が止まる形は G1 と同じ。2026-12-15 に 943c8a3 の上で WSL で再現"
+      status: "解消 (2837b27)"
+      text: "型の検査は null を除外していたので、scope: null や owner: null の claim が exit 0 で入った。append.py の scope の判定は null を '' と同じに扱って通すが、check.py の key() は c.get('scope', '') で null をそのまま返す。同じ subject/predicate に scope '' (または owner 'shared') の claim があると sorted() が None と str を比べて TypeError、CHECKER_CRASH で exit 2。落ち方は大きく出るようになったが、1 件の書き損じで検査全体が止まる形は G1 と同じ。2026-12-15 に 943c8a3 の上で WSL で再現"
     - id: G5
       status: "解消 (943c8a3)"
       text: "append.py は値の型を確かめなかった。subject や owner が文字列でない (5 / [\"x\"]) claim が exit 0 で入り、以後 check.py は sorted() や dict のキーで TypeError を出して落ちる。終了コードは 1 で、ExitCodes では「内容の問題。署名してよい」と同じ数字なので、cron からは検査が落ちたことが見分けられない。2026-12-15 に 129b5db の上で WSL で再現。predicate が文字列でない場合は append.py 自身が startswith で落ちて書かない (拒否の文言ではなくトレースバック)"
@@ -175,7 +176,7 @@ ExitCodes:
   sign.py:
     "sign": "0。ssh-keygen が失敗すると例外"
     "verify (既定)": "0 = すべて通った、1 = 署名がまだ無い・どれかが失敗"
-  ground.py: "常に 0 (報告だけ)"
+  ground.py: "0 (報告だけ)。check.py が落ちていても 0 で、落ちたことは報告の本文 (check exit code と CHECKER FAILED) で知らせる"
   log_entrance.py: "常に 0"
 
 CheckProblems:
@@ -203,12 +204,12 @@ CheckProblems:
 
 GroundingReport:
   writer: ground.py
-  output: "Markdown。claims の件数、MEMORY.md の行数、quarantine、entrance log、署名と verify の結果、check の警告、有効な permission、墓標、裁定、分類の変更、漏れ率 (leak_rate_first_measurement の最新、無ければ UNMEASURED)、測っていないことの一覧"
+  output: "Markdown。claims の件数、MEMORY.md の行数、quarantine、entrance log、署名と verify の結果、check の終了コード (2 のときは CHECKER FAILED と check の stderr を併記、2837b27)、check の警告、有効な permission、墓標、裁定、分類の変更、漏れ率 (leak_rate_first_measurement の最新、無ければ UNMEASURED)、測っていないことの一覧"
   active_rule: "check.py と同じ。参照先が実在し key が一致する supersedes だけが覆う (129b5db)"
   known_gap:
     - id: G7
-      status: 未解消
-      text: "ground.py は check.py の stdout の行だけを警告として数え、終了コードも stderr も見ない。check.py が CHECKER_CRASH (stderr、exit 2) で落ちても、報告は「check warnings now: 0」になる。実測の報告が、検査の死を問題 0 と書く。2026-12-15 に 943c8a3 の上で WSL で再現 (G6 の台帳で)"
+      status: "解消 (2837b27)"
+      text: "ground.py は check.py の stdout の行だけを警告として数え、終了コードも stderr も見ていなかった。check.py が CHECKER_CRASH (stderr、exit 2) で落ちても、報告は「check warnings now: 0」になる。実測の報告が、検査の死を問題 0 と書く。2026-12-15 に 943c8a3 の上で WSL で再現 (G6 の台帳で)"
     - id: G4
       status: "解消 (129b5db)"
       text: "ground.py の active は supersedes の参照先が実在するかも key も確かめずに覆ったことにしていた。key の違う supersedes が 1 件あると check.py は active=2、ground.py は 1 active と出た。2026-12-15 に WSL で再現"
@@ -222,5 +223,5 @@ known_gaps_index:
   G3: "解消 (129b5db、README を 6 点に統一し filled_by の既定と effective_judged_by の意味を明記)。README の Claim format 節は PermissionClaim の必須を 8 点 (6 点 + effective_judged_by + filled_by、欠ければ quarantine) と書くが、append.py が検査するのは 6 点だけで、filled_by は欠ければ 'muse' を入れ、effective_judged_by はどこも検査しない。同じ README の Files 節は「six required points」と書いていて README の中でも食い違う (コードと README を読んで確かめた)"
   G4: "解消 (129b5db)。GroundingReport.known_gap — ground.py と check.py の active の数え方が違っていた"
   G5: "解消 (943c8a3)。Claim.known_gap — 文字列でない subject / owner が入ると check.py が TypeError で exit 1 (署名してよい、と同じ数字) だった"
-  G6: "未解消。Claim.known_gap — scope / owner が null の claim は入口を通り、check.py が CHECKER_CRASH で exit 2 (再現済み)"
-  G7: "未解消。GroundingReport.known_gap — check.py が落ちても ground.py は「check warnings now: 0」と報告する (再現済み)"
+  G6: "解消 (2837b27)。Claim.known_gap — scope / owner が null の claim が入口を通り、check.py が CHECKER_CRASH で exit 2 だった"
+  G7: "解消 (2837b27)。GroundingReport.known_gap — check.py が落ちても ground.py は「check warnings now: 0」と報告していた"

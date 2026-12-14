@@ -9,6 +9,8 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 **検査が保証するのは「形式化した範囲の中に矛盾が無い」ことだけで、記憶が正しいことではない。緑を単独で出さない。**
 `check.py` は OK のときも、形式化していない範囲（MEMORY.md の行数）・quarantine の件数・分類の変更を必ず並べて出す（README）。
+**検査の結果を読む側も同じ**: `ground.py` は check の終了コードを必ず出し、検査が落ちたら「警告 0」を単独で出さない（G7）。
+検査器が落ちたときは署名しない側（exit 2）に倒れる（failures #5）。
 機能を足すときは、この保証の範囲を広げたのか、広げたように見せただけなのかで判断する。
 
 ## アーキテクチャ
@@ -53,21 +55,16 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 - 流れ: 作業ブランチ（Neo は `neo`）→ `develop` へ PR → `main`。コードの修正はミュゼも `develop` に直接入れる。
   VM の `append.py` はミュゼが `develop` の版に揃えている。
-- テスト: `test_check.py` 28/28、`test_append.py` 24/24（WSL の Kali、Python 3.13.11。ミュゼの VM でも同数）。
+- テスト: `test_check.py` 28/28、`test_append.py` 25/25（WSL の Kali、Python 3.13.11。ミュゼの VM でも同数）。
   `sign.py`・`ground.py`・`log_entrance.py` にテストは無い。
-- `append.py` の入口の拒否を `assert` から明示の検査（exit 1）に置き換えた（1dc9866）。
-- G1〜G4 はミュゼが解消した（129b5db）。入口で必須 4 キー（subject / predicate / value / valid_at）を要求、`claims.jsonl` が無くても初回追記、
-  README の許可の必須を 6 点に統一、`ground.py` の active を `check.py` と同じ規則に。`append.py` は UTF-8 を明示。
-- G5 もミュゼが解消した（943c8a3）。入口で鍵の欄（subject / predicate / scope / owner / id / supersedes / valid_at）が文字列でなければ拒否、
-  `check.py` は例外で落ちたら `CHECKER_CRASH` と exit 2（署名しない側）。**落ち方も契約に入れる**（failures #5）。
-- `data_contract.yaml` v2。v0 はコード 1dc9866 からの書き起こしで、設計の意図はコードのコメントにある分しか写していない。
+- 既知の食い違い G1〜G7 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27。経緯は history.md、形は `data_contract.yaml` v3）。要点:
+  入口は JSON オブジェクト・必須 4 キー（subject / predicate / value / valid_at、null と空も欠落）・鍵の欄は文字列（scope / owner の null も拒否）を要求し、
+  外れれば exit 1。`check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。`ground.py` は check の終了コードを出す。
+- 役割: コードはミュゼが `develop` に直接入れ、VM もミュゼが揃える。Neo は検証（WSL で再現）と、Neo の台帳（この 4 点）の追従。
 
 ## 未決
 
-既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。
+既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。未解消の G は無い。
 
-- **G6** 型の検査は null を除外するので、`scope: null` / `owner: null` の claim が入口を通る。同じ subject/predicate に `''` / `'shared'` の claim があると
-  `check.py` が `CHECKER_CRASH`（exit 2）で落ちる。署名はされないが、1 件の書き損じで検査全体が止まる形は G1 と同じ（943c8a3 の上で再現）。
-- **G7** `ground.py` は `check.py` の stdout だけを数え、終了コードと stderr を見ない。`check.py` が落ちても「check warnings now: 0」と報告する（再現）。
 - `test_check.py` の実行部は `AssertionError` 以外の例外で全体が止まる（failures #3）。
 - `sign.py`・`ground.py`・`log_entrance.py` はファイルを encoding 未指定で読み書きする。VM のロケールが UTF-8 でない場合の挙動は確かめていない。
