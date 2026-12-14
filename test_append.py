@@ -314,6 +314,18 @@ def missing_ledger_file_first_append_works():
         rows = L.claims()
         assert len(rows) == 1 and rows[0]["prev_hash"] == "GENESIS", rows
 
+@test
+def non_string_key_fields_rejected():
+    # G5: subject=5 or owner=["x"] used to append with exit 0 and
+    # crash check.py later with exit 1 (= "sign anyway" to cron).
+    for kw in ({"subject": 5}, {"owner": ["x"]}, {"predicate": 3},
+               {"scope": ["work"]}, {"supersedes": 7}):
+        with Ledger() as L:
+            before = L.snapshot()
+            code, out = L.append(claim(**kw))
+            assert code == 1 and "must be a string" in out, (kw, code, out)
+            assert L.snapshot() == before and not L.quarantine(), kw
+
 def main():
     try:
         import fcntl  # noqa: F401

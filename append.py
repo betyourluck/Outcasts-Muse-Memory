@@ -56,6 +56,13 @@ missing_keys = [k for k in ("subject", "predicate", "value", "valid_at")
                 if k not in c or c[k] is None or c[k] == ""]
 if missing_keys:
     reject(f"missing required keys {missing_keys}")
+# G5: key fields must be strings. A non-string subject/owner passes
+# json fine but crashes check.py later (unhashable / unsortable key),
+# and a crash exits 1 — the same code as "content problems, sign".
+for k in ("subject", "predicate", "scope", "owner", "id", "supersedes",
+          "valid_at"):
+    if k in c and c[k] is not None and not isinstance(c[k], str):
+        reject(f"{k} must be a string")
 if "hash" in c or "prev_hash" in c:
     reject("hash fields are computed here")
 # Optional fields: owner (default 'shared'), verdict (adjudication label),

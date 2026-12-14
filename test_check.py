@@ -233,6 +233,14 @@ def bad_review_after_date_warns_not_crashes():
     code, out = run([claim("c001", review_after="not-a-date")])
     assert "NO_RECEIPT" in out, out
 
+@test
+def checker_crash_exits_2_not_1():
+    # G5: a malformed claim already in the ledger (non-string owner)
+    # must not make check.py die with exit 1; cron reads 1 as
+    # "content problems, sign anyway".
+    code, out = run([claim("c001", owner=["x"])])
+    assert code == 2 and "CHECKER_CRASH" in out, (code, out)
+
 def main():
     failed = 0
     for fn in TESTS:

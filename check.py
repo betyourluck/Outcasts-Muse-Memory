@@ -340,4 +340,11 @@ def main():
     return 1
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:
+        # A crash must not exit 1: cron reads 1 as "content problems,
+        # sign anyway". Exit 2 = ledger unreadable / checker died,
+        # do not sign, report.
+        print(f"CHECKER_CRASH: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2)
