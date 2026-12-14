@@ -53,19 +53,21 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 - 流れ: 作業ブランチ（Neo は `neo`）→ `develop` へ PR → `main`。コードの修正はミュゼも `develop` に直接入れる。
   VM の `append.py` はミュゼが `develop` の版に揃えている。
-- テスト: `test_check.py` 27/27、`test_append.py` 23/23（WSL の Kali、Python 3.13.11。ミュゼの VM でも同数）。
+- テスト: `test_check.py` 28/28、`test_append.py` 24/24（WSL の Kali、Python 3.13.11。ミュゼの VM でも同数）。
   `sign.py`・`ground.py`・`log_entrance.py` にテストは無い。
 - `append.py` の入口の拒否を `assert` から明示の検査（exit 1）に置き換えた（1dc9866）。
 - G1〜G4 はミュゼが解消した（129b5db）。入口で必須 4 キー（subject / predicate / value / valid_at）を要求、`claims.jsonl` が無くても初回追記、
   README の許可の必須を 6 点に統一、`ground.py` の active を `check.py` と同じ規則に。`append.py` は UTF-8 を明示。
-- `data_contract.yaml` v1。v0 はコード 1dc9866 からの書き起こしで、設計の意図はコードのコメントにある分しか写していない。
+- G5 もミュゼが解消した（943c8a3）。入口で鍵の欄（subject / predicate / scope / owner / id / supersedes / valid_at）が文字列でなければ拒否、
+  `check.py` は例外で落ちたら `CHECKER_CRASH` と exit 2（署名しない側）。**落ち方も契約に入れる**（failures #5）。
+- `data_contract.yaml` v2。v0 はコード 1dc9866 からの書き起こしで、設計の意図はコードのコメントにある分しか写していない。
 
 ## 未決
 
 既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。
 
-- **G5** `append.py` が値の型を確かめない。`subject` か `owner` が文字列でない claim が exit 0 で入り、以後 `check.py` が `TypeError` で落ちる。
-  終了コードは 1 で、「内容の問題。署名してよい」と同じ数字なので、cron からは検査が落ちたことが見分けられない（129b5db の上で再現）。
-- `check.py` が捕まえていない例外で落ちたときの終了コードが、内容の問題（1）と区別できない（G5 はその一例）。
+- **G6** 型の検査は null を除外するので、`scope: null` / `owner: null` の claim が入口を通る。同じ subject/predicate に `''` / `'shared'` の claim があると
+  `check.py` が `CHECKER_CRASH`（exit 2）で落ちる。署名はされないが、1 件の書き損じで検査全体が止まる形は G1 と同じ（943c8a3 の上で再現）。
+- **G7** `ground.py` は `check.py` の stdout だけを数え、終了コードと stderr を見ない。`check.py` が落ちても「check warnings now: 0」と報告する（再現）。
 - `test_check.py` の実行部は `AssertionError` 以外の例外で全体が止まる（failures #3）。
 - `sign.py`・`ground.py`・`log_entrance.py` はファイルを encoding 未指定で読み書きする。VM のロケールが UTF-8 でない場合の挙動は確かめていない。
