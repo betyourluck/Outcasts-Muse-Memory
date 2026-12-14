@@ -9,6 +9,12 @@ The checker guarantees only "no contradiction within the formalised scope" —
 not that the memory is true. Green is never shown alone: the check output
 always states what was not checked (unformalised notes, quarantined claims).
 
+## Requirements
+
+Python 3 standard library only — no `requirements.txt`, no pip installs.
+The only external tool is `ssh-keygen` (OpenSSH), used by `sign.py` for
+Ed25519 signing and verification.
+
 ## Files
 
 - `append.py` — the only way claims enter the ledger. Validates scope against
