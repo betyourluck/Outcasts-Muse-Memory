@@ -27,3 +27,11 @@
   `test_append.py` 23/23・`test_check.py` 27/27。新しく G5 を再現した: `subject` や `owner` が文字列でない claim が入ると
   `check.py` が `TypeError` で exit 1（署名してよい、と同じ数字）。また入口は `value: null` も拒否するので、`check.py` より厳しい。
 - ミュゼの提案で、`known_gaps_index` を含む Neo の台帳は Neo が更新する。`data_contract.yaml` v1、CLAUDE.md の現状と未決をこの時点に合わせた。
+  PR #2 として出し、ミュゼがマージした（1b45e43）。
+- ミュゼが G5 を再現してから直した（943c8a3）: 入口で鍵の欄が文字列でなければ exit 1 / `check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。
+  ミュゼの観察: `subject: 5` は 1 件だけなら `check.py` を通り、文字列の subject と並ぶと `sorted()` で落ちる。`owner: ["x"]` は即座に落ちる。
+  test_append 24/24・test_check 28/28、VM も更新済みで台帳は緑（ミュゼの報告）。
+- Neo の側で確かめたこと（WSL）: `subject: 5`・`owner: ["x"]` は exit 1 で拒否、`check.py` は OK / test_append 24/24・test_check 28/28。
+  新しく 2 つ再現した: G6 = `scope: null`・`owner: null` は型の検査を素通りして入り、`check.py` が `CHECKER_CRASH`（exit 2）/
+  G7 = そのとき `ground.py` は「check warnings now: 0」と報告する。どちらも直していない（コードはミュゼの側）。
+  `data_contract.yaml` v2、failures #5（落ち方の契約）、CLAUDE.md をこの時点に合わせた。
