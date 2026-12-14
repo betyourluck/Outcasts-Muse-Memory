@@ -70,8 +70,7 @@ def ground_survives_broken_ledger():
 @test
 def sign_and_verify_roundtrip():
     if not shutil.which("ssh-keygen"):
-        print("NOT RUN sign_and_verify_roundtrip: no ssh-keygen")
-        return
+        raise SkipTest("no ssh-keygen")
     with Dir() as d:
         (d.dir / "keys").mkdir()
         subprocess.run(["ssh-keygen", "-t", "ed25519", "-N", "",
@@ -85,8 +84,7 @@ def sign_and_verify_roundtrip():
 @test
 def verify_catches_rewritten_history():
     if not shutil.which("ssh-keygen"):
-        print("NOT RUN verify_catches_rewritten_history: no ssh-keygen")
-        return
+        raise SkipTest("no ssh-keygen")
     with Dir() as d:
         (d.dir / "keys").mkdir()
         subprocess.run(["ssh-keygen", "-t", "ed25519", "-N", "",
@@ -102,19 +100,26 @@ def verify_catches_rewritten_history():
         code, out = d.run("sign.py", "verify")
         assert code == 1 and "history rewritten" in out, (code, out)
 
+class SkipTest(Exception):
+    pass
+
 def main():
-    failed = 0
+    failed = skipped = 0
     for fn in TESTS:
         try:
             fn()
             print(f"ok   {fn.__name__}")
+        except SkipTest as e:
+            skipped += 1
+            print(f"SKIP {fn.__name__}: {e}")
         except AssertionError as e:
             failed += 1
             print(f"FAIL {fn.__name__}\n{e}")
         except Exception as e:
             failed += 1
             print(f"FAIL {fn.__name__}\n{type(e).__name__}: {e}")
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed")
+    print(f"{len(TESTS) - failed - skipped}/{len(TESTS)} passed"
+          + (f", {skipped} skipped" if skipped else ""))
     return 1 if failed else 0
 
 if __name__ == "__main__":
