@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Append a claim to the ledger with correct hash-chain fields.
+Usage: echo '<json without prev_hash/hash>' | python3 append.py
+
+Entrance rules (scope vocabulary control):
+- scope '' (unconditional) or a canonical ID in scopes.json: appended.
+- scope is a registered alias: resolved to the canonical ID, appended.
+  The ledger only ever stores canonical IDs.
+- scope unknown: NOT appended. The claim goes to quarantine.jsonl
+  instead, for weekly adjudication (new scope / alias / typo).
+  Rejecting outright would push the writer to squeeze the claim into
+  a nearby existing scope, making an exception look normal.
+"""
+import fcntl, hashlib, json, re, sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).parent
+LEDGER = HERE / "claims.jsonl"
+QUARANTINE = HERE / "quarantine.jsonl"
+SCOPES = HERE / "scopes.json"
+
+def head_hash():
+    prev = "GENESIS"
+    for line in LEDGER.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            prev = json.loads(line)["hash"]
+    return prev
+
+# Serialize appends: the daily check and the live chat must not race
+# the hash chain.
+_lock = open(HERE / ".append.lock", "w")
+fcntl.flock(_lock, fcntl.LOCK_EX)
+
+c = json.loads(sys.stdin.read())
+assert "hash" not in c and "prev_hash" not in c, "hash fields are computed here"
+# Optional fields: owner (default 'shared'), verdict (adjudication label),
+# review_condition (when the claim may be restated; review_after date is
+# the inspection bell, the condition is the restatement permit).
+if "verdict" in c:
+    assert c["verdict"] in ("exception", "contradiction", "scope_coarse"), \
+        "verdict must be exception / contradiction / scope_coarse"
+# evidence_grade: measured > decision > inference. Adjudication compares
+# grades first; recency only breaks ties within the same grade, so a new
+# inference cannot silently overwrite an old measurement.
+if "evidence_grade" in c:
+    assert c["evidence_grade"] in ("measured", "decision", "inference"), \
+        "evidence_grade must be measured / decision / inference"
+# Permission claims need six points before they enter the ledger:
+# granted_by (who), target (what), expiry_condition (until when / what
+# ends it), revoke_method (how it can be withdrawn), last_restated_at
+# (freshness: when the grantor last restated it in their own words),
+# effective_condition (from when / on what condition it takes effect;
+# "immediate" if unconditional). A permission
+# without an expiry condition is not yet a permission; it goes to
+# quarantine like an unknown scope. Who filled the four points is part
+# of the claim (filled_by), so self-widened scope leaves a trace.
+if c.get("predicate", "").startswith("permission"):
+    required = ("granted_by", "target", "expiry_condition", "revoke_method",
+                "last_restated_at", "effective_condition")
+    missing = [k for k in required if not c.get(k)]
+    if missing:
+        record = {"claim": c, "reason": f"permission missing {missing}",
+                  "quarantined_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")}
+        with (HERE / "quarantine.jsonl").open("a") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        print(f"quarantined: permission claim missing {missing}")
+        sys.exit(2)
+    c.setdefault("filled_by", "muse")
+
+# Decision claims (evidence_grade=decision) need a reason and a review
+# condition. A decision whose reason cannot be written is not wrong; it
+# belongs on the ask-again shelf (quarantine), not in the ledger as a
+# settled fact. Old decisions are scary not because the value is old
+# but because nobody remembers why.
+if c.get("evidence_grade") == "decision":
+    missing = [k for k in ("decision_reason", "review_condition") if not c.get(k)]
+    if missing:
+        record = {"claim": c, "reason": f"decision missing {missing}",
+                  "quarantined_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")}
+        with (HERE / "quarantine.jsonl").open("a") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        print(f"quarantined: decision claim missing {missing}")
+        sys.exit(2)
+
+existing_ids = set()
+for line in LEDGER.read_text().splitlines():
+    line = line.strip()
+    if line and not line.startswith("#"):
+        existing_ids.add(json.loads(line)["id"])
+if not c.get("id"):
+    nums = [int(m.group(1)) for i in existing_ids
+            if (m := re.fullmatch(r"c(\d+)", i))]
+    c["id"] = f"c{max(nums, default=0) + 1:03d}"
+assert c["id"] not in existing_ids, f'duplicate claim id {c["id"]}' 
+
+registry = json.loads(SCOPES.read_text()) if SCOPES.exists() else {}
+canonical = registry.get("scopes", {})
+aliases = registry.get("aliases", {})
+scope = c.get("scope", "")
+if scope in aliases:
+    c["scope"] = aliases[scope]
+    scope = c["scope"]
+if scope and scope not in canonical:
+    record = {
+        "quarantined_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "reason": f"unknown scope {scope!r}",
+        "claim": c,
+    }
+    with QUARANTINE.open("a") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    print(f'QUARANTINED {c["id"]}: unknown scope {scope!r} -> quarantine.jsonl '
+          f'(adjudicate: new scope / alias / typo)')
+    sys.exit(2)
+
+c["prev_hash"] = head_hash()
+body = json.dumps(c, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+c["hash"] = hashlib.sha256(body.encode()).hexdigest()
+with LEDGER.open("a") as f:
+    f.write(json.dumps(c, ensure_ascii=False) + "\n")
+print(f'appended {c["id"]} hash={c["hash"][:16]}...')
