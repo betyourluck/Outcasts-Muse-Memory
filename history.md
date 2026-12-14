@@ -19,3 +19,11 @@
 - 台帳 4 点（CLAUDE.md・data_contract.yaml v0・failures.md・history.md）を起こした。`data_contract.yaml` はコード 1dc9866 からの書き起こし。
   書く途中で食い違いを 2 つ再現した: `append.py` が `check.py` の必須キーを確かめない（G1）/ `ground.py` と `check.py` の active の数え方が違う（G4）。
   README とコードの PermissionClaim の必須の違い（G3）はコードと README を読んで確かめた。G1〜G4 はどれも直していない。
+- `neo` ブランチを切り、`develop` へ PR #1 を出した。ローカルの `main` は 2 コミット先のまま置く（利用者の指示）。
+- ミュゼが PR #1 を VM で確かめて（27/27・21/21、データの混入なし）マージした（c955e87）。VM の `append.py` もマージ版に更新、
+  台帳は 28 主張・有効 23・検査は緑（ミュゼの報告）。
+- ミュゼが G1〜G4 を直して `develop` に直接コミットした（129b5db）。Neo が G1 に着手しかけたが、利用者の指示で止めた（ファイルは触っていない）。
+  Neo の側で確かめたこと（WSL）: `subject` の無い claim は exit 1 で拒否 / `claims.jsonl` が無くても初回追記で exit 0、`check.py` は OK /
+  `test_append.py` 23/23・`test_check.py` 27/27。新しく G5 を再現した: `subject` や `owner` が文字列でない claim が入ると
+  `check.py` が `TypeError` で exit 1（署名してよい、と同じ数字）。また入口は `value: null` も拒否するので、`check.py` より厳しい。
+- ミュゼの提案で、`known_gaps_index` を含む Neo の台帳は Neo が更新する。`data_contract.yaml` v1、CLAUDE.md の現状と未決をこの時点に合わせた。

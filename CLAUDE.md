@@ -37,7 +37,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 | ファイル | 中身 | いつ読むか |
 |---|---|---|
 | `CLAUDE.md` | 北極星・掟・台帳の地図・現状の要点 | 毎回 |
-| `data_contract.yaml` | Claim の欄・入口の規則・hash の作り方・ファイル配置・終了コード・検査の種類・既知の食い違い（G1〜） | 形や終了コードに触るとき |
+| `data_contract.yaml` | Claim の欄・入口の規則・hash の作り方・ファイル配置・終了コード・検査の種類・既知の食い違い（G1〜、解消済みも残す） | 形や終了コードに触るとき |
 | `failures.md` | 踏んだ罠（症状 → 真因 → 処方 → 一般化） | 同じ形の問題に当たったとき |
 | `history.md` | 作業ログ（追記専用） | 経緯を知りたいとき |
 | `README.md`・`LICENSE` | 外向けの説明（英語）と MIT | 機能や形を変えたら直す |
@@ -51,18 +51,21 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 ## 現状（2026-12-15）
 
-- テスト: `test_check.py` 27/27、`test_append.py` 21/21（WSL の Kali、Python 3.13.11）。
+- 流れ: 作業ブランチ（Neo は `neo`）→ `develop` へ PR → `main`。コードの修正はミュゼも `develop` に直接入れる。
+  VM の `append.py` はミュゼが `develop` の版に揃えている。
+- テスト: `test_check.py` 27/27、`test_append.py` 23/23（WSL の Kali、Python 3.13.11。ミュゼの VM でも同数）。
   `sign.py`・`ground.py`・`log_entrance.py` にテストは無い。
 - `append.py` の入口の拒否を `assert` から明示の検査（exit 1）に置き換えた（1dc9866）。
-- 台帳 4 点を起こした（この版）。`data_contract.yaml` v0 はコードからの書き起こしで、設計の意図はコードのコメントにある分しか写していない。
+- G1〜G4 はミュゼが解消した（129b5db）。入口で必須 4 キー（subject / predicate / value / valid_at）を要求、`claims.jsonl` が無くても初回追記、
+  README の許可の必須を 6 点に統一、`ground.py` の active を `check.py` と同じ規則に。`append.py` は UTF-8 を明示。
+- `data_contract.yaml` v1。v0 はコード 1dc9866 からの書き起こしで、設計の意図はコードのコメントにある分しか写していない。
 
 ## 未決
 
-既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`。どれも直していない。
+既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。
 
-- **G1** `append.py` が `check.py` の必須 5 キー（id / subject / predicate / value / valid_at）を確かめない。1 件入ると以後 `check.py` は exit 2 で全検査が止まる（再現済み）。
-- **G2** `claims.jsonl` が無いと `append.py` は `FileNotFoundError`。最初の 1 件の前に人手でファイルを作る必要がある（再現済み）。
-- **G3** README の PermissionClaim の必須（8 点）とコード（6 点）が違う。README の中でも食い違う。どちらに揃えるかは Meta Muse の運用次第。
-- **G4** `ground.py` と `check.py` で active の数え方が違う（壊れた supersedes の扱い。再現済み）。
+- **G5** `append.py` が値の型を確かめない。`subject` か `owner` が文字列でない claim が exit 0 で入り、以後 `check.py` が `TypeError` で落ちる。
+  終了コードは 1 で、「内容の問題。署名してよい」と同じ数字なので、cron からは検査が落ちたことが見分けられない（129b5db の上で再現）。
+- `check.py` が捕まえていない例外で落ちたときの終了コードが、内容の問題（1）と区別できない（G5 はその一例）。
 - `test_check.py` の実行部は `AssertionError` 以外の例外で全体が止まる（failures #3）。
-- `append.py`・`sign.py`・`ground.py`・`log_entrance.py` はファイルを encoding 未指定で読み書きする（`check.py` だけ UTF-8 を明示）。VM のロケールが UTF-8 でない場合の挙動は確かめていない。
+- `sign.py`・`ground.py`・`log_entrance.py` はファイルを encoding 未指定で読み書きする。VM のロケールが UTF-8 でない場合の挙動は確かめていない。
