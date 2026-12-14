@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 3
+  version: 4
   updated: 2026-12-15
   changes:
+    - "v4 (2026-12-15): ミュゼの 35f72f4 に追従。全スクリプトが UTF-8 を明示。テストの一覧 (TestSuites) を足した。新しい食い違い G8 (test_misc.py が NOT RUN を ok と数える) を足した"
     - "v3 (2026-12-15): ミュゼの 2837b27 に追従。G6 (scope / owner の null を入口で拒否) と G7 (ground.py が check の終了コードと CHECKER FAILED を出す) を解消済みにした。未解消の食い違いは無い"
     - "v2 (2026-12-15): ミュゼの 943c8a3 に追従。G5 を解消済みにした (入口で鍵の欄の型を検査、check.py が例外で落ちたら CHECKER_CRASH と exit 2)。check.py の exit 2 に「検査が落ちた」を足した。新しい食い違い G6 (scope / owner が null なら入口を通り check.py が落ちる) と G7 (ground.py が検査の落ちを警告 0 と報告する) を足した"
     - "v1 (2026-12-15): ミュゼの 129b5db に追従。G1〜G4 を解消済みにした (Claim.required_at_entrance、append.py の UTF-8、claims.jsonl が無くても初回追記、README の許可の必須 6 点、ground.py の active)。新しい食い違い G5 (文字列でない subject / owner で check.py が TypeError、exit 1) を足した"
@@ -20,9 +21,7 @@ runtime:
   host: "Meta Muse の VM（Linux）。append.py は fcntl を使うので POSIX が前提。Windows では動かない"
   python: "Python 3 標準ライブラリのみ (README)。zoneinfo を使うので 3.9 以上"
   external_tools: ["ssh-keygen (OpenSSH) — sign.py の Ed25519 署名と検証だけ"]
-  encoding:
-    check.py / append.py: "UTF-8 を明示して読み書きする (append.py は 129b5db から)"
-    sign.py / ground.py / log_entrance.py: "encoding 未指定 (ロケール依存)。VM のロケールが UTF-8 である前提に乗っている"
+  encoding: "全スクリプトが UTF-8 を明示して読み書きする (append.py は 129b5db、sign.py / ground.py / log_entrance.py は 35f72f4 から)。ground.py が check.py / sign.py の出力を受け取る subprocess の text=True だけはロケールで復号する"
   dates: "台帳の日付 (review_after / hold_until / last_restated_at) は JST の暦日。check.py は今日を Asia/Tokyo で決める。ground.py の見出しの日付は date.today() (VM のローカル時刻)"
 
 # ---------------------------------------------------------------------------
@@ -215,6 +214,18 @@ GroundingReport:
       text: "ground.py の active は supersedes の参照先が実在するかも key も確かめずに覆ったことにしていた。key の違う supersedes が 1 件あると check.py は active=2、ground.py は 1 active と出た。2026-12-15 に WSL で再現"
 
 # ---------------------------------------------------------------------------
+# テスト。どれも一時ディレクトリに台帳を作り、スクリプトを subprocess で走らせる。実行部は例外も失敗として数え、最後まで走る
+
+TestSuites:
+  test_check.py:  {target: check.py, count: 28, host: any}
+  test_append.py: {target: append.py, count: 25, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
+  test_misc.py:   {target: "sign.py / ground.py / log_entrance.py", count: 5, host: "POSIX。署名の 2 件は ssh-keygen が要る", added: 35f72f4}
+  known_gap:
+    - id: G8
+      status: 未解消
+      text: "test_misc.py の署名の 2 件は ssh-keygen が無いと 'NOT RUN ...' と出して return するだけなので、実行部は ok と数え、集計は 5/5 passed・exit 0 になる。走っていないテストが通ったと数えられる — 緑を単独で出さない、に反する形。test_append.py の fcntl が無い場合は exit 2 で集計を出さない。2026-12-15 に 35f72f4 の上で WSL で再現 (PATH から ssh-keygen を外して実行)"
+
+# ---------------------------------------------------------------------------
 
 known_gaps_index:
   # 解消したものも消さずに status を付けて残す (番号は振り直さない)
@@ -225,3 +236,4 @@ known_gaps_index:
   G5: "解消 (943c8a3)。Claim.known_gap — 文字列でない subject / owner が入ると check.py が TypeError で exit 1 (署名してよい、と同じ数字) だった"
   G6: "解消 (2837b27)。Claim.known_gap — scope / owner が null の claim が入口を通り、check.py が CHECKER_CRASH で exit 2 だった"
   G7: "解消 (2837b27)。GroundingReport.known_gap — check.py が落ちても ground.py は「check warnings now: 0」と報告していた"
+  G8: "未解消。TestSuites.known_gap — test_misc.py が ssh-keygen の無い環境で NOT RUN の 2 件を ok と数え、5/5 passed と出す (再現済み)"

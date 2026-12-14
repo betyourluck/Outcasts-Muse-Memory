@@ -41,3 +41,9 @@
 - Neo の側で確かめたこと（WSL）: scope / owner の null は exit 1 で拒否、`check.py` は OK / 入口を通さずに null の scope を書いた台帳で、ground は
   `check exit code: 2` と `CHECKER FAILED: CHECKER_CRASH: TypeError ...` を出す / 必須キーが欠けた台帳でも ground は自分で落ちず `CHECKER FAILED: error: ... missing key 'subject'` を出す /
   test_append 25/25・test_check 28/28。`data_contract.yaml` v3（未解消の G は無し）、CLAUDE.md の北極星に「読む側も緑を単独で出さない」を足した。
+  PR #4 としてミュゼがマージした（34a0bdb）。
+- 残りの小さな未決 3 点は、Neo が台帳に書いた時点でミュゼが既に片付けていた（35f72f4）: `test_check.py` の実行部が例外でも止まらない /
+  `sign.py`・`ground.py`・`log_entrance.py` が UTF-8 を明示 / `test_misc.py`（5 件）を追加。ミュゼの提案で、Neo の担当は台帳の追従（PR）だけ。
+- Neo の側で確かめたこと（WSL、ssh-keygen あり）: test_check 28/28・test_append 25/25・test_misc 5/5。PATH から ssh-keygen を外すと、
+  test_misc の署名の 2 件が `NOT RUN` と出たうえで `ok` と数えられ、`5/5 passed`・exit 0 になった → G8 として記録、直していない。
+  `data_contract.yaml` v4（TestSuites を足した）、CLAUDE.md、failures #3 の追記をこの時点に合わせた。
