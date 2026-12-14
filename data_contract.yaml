@@ -1,0 +1,198 @@
+# Outcasts-Muse-Memory data contract — 名詞と契約の正本。コードより先にここを変える。
+# 撤去・改名したら、その名前（と値）で全台帳 (CLAUDE.md / data_contract.yaml / README.md /
+# doc comment / scopes.example.json の comment) を grep して回収する。
+#
+# v0 はコード (commit 1dc9866) を読んで書き起こした「実装の写し」。設計の意図が書かれていない
+# 箇所は、コードのコメントに書いてあることだけを intent に写した。enforced_by は実際に検査している
+# スクリプト。enforced_by が無い項目は、どこでも検査していない（約束だけ）。
+# known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
+
+meta:
+  version: 0
+  updated: 2026-12-15
+  changes:
+    - "v0 (2026-12-15): コード 1dc9866 から書き起こした。append.py の終了コード 0/1/2 は同 commit の時点の形"
+
+runtime:
+  host: "Meta Muse の VM（Linux）。append.py は fcntl を使うので POSIX が前提。Windows では動かない"
+  python: "Python 3 標準ライブラリのみ (README)。zoneinfo を使うので 3.9 以上"
+  external_tools: ["ssh-keygen (OpenSSH) — sign.py の Ed25519 署名と検証だけ"]
+  encoding:
+    check.py: "UTF-8 を明示して読む"
+    append.py / sign.py / ground.py / log_entrance.py: "encoding 未指定 (ロケール依存)。VM のロケールが UTF-8 である前提に乗っている"
+  dates: "台帳の日付 (review_after / hold_until / last_restated_at) は JST の暦日。check.py は今日を Asia/Tokyo で決める。ground.py の見出しの日付は date.today() (VM のローカル時刻)"
+
+# ---------------------------------------------------------------------------
+# ファイル配置。すべてスクリプトと同じディレクトリ (HERE)。データはリポジトリに入れない (.gitignore)
+
+files:
+  claims.jsonl:        {kind: data, committed: false, writer: append.py, readers: [append.py, check.py, sign.py, ground.py]}
+  quarantine.jsonl:    {kind: data, committed: false, writer: append.py, readers: [check.py, ground.py], note: "週ごとの裁定の待ち行列 (append.py のコメント)。裁定後に誰が消すかはコードに無い"}
+  entrance_log.jsonl:  {kind: data, committed: false, writer: log_entrance.py, readers: [check.py, ground.py]}
+  signatures.jsonl:    {kind: data, committed: false, writer: "sign.py sign", readers: ["sign.py verify", ground.py]}
+  scopes.json:         {kind: config, committed: false, writer: 人手, readers: [append.py, check.py, sign.py], template: scopes.example.json}
+  keys/ledger_signing_key:     {kind: secret, committed: false, readers: ["sign.py sign"]}
+  keys/ledger_signing_key.pub: {kind: data, committed: false, readers: ["sign.py verify"]}
+  keys/allowed_signers:        {kind: generated, committed: false, writer: "sign.py verify (毎回上書き)"}
+  .append.lock:        {kind: lock, committed: false, writer: append.py}
+  "~/MEMORY.md":       {kind: external, readers: [check.py, ground.py], note: "形式化していない自然言語の記憶。'- ' で始まる行を数えるだけで中身は検査しない"}
+
+# ---------------------------------------------------------------------------
+# Claim — claims.jsonl の 1 行。'#' で始まる行と空行は飛ばす
+
+Claim:
+  format: "1 行 1 JSON オブジェクト"
+  fields:
+    id:            {type: string, required_by: [check.py], assigned_by: append.py, rule: "省略すると c + 3 桁 (既存の c\\d+ の最大 + 1)。明示した値はそのまま。重複は append.py が拒否 (exit 1)、check.py は DUPLICATE_ID (exit 3)"}
+    subject:       {type: string, required_by: [check.py]}
+    predicate:     {type: string, required_by: [check.py], rule: "'permission' で始まると PermissionClaim。'classification_change' と 'leak_rate_first_measurement' は check.py / ground.py が数える"}
+    value:         {type: any JSON, required_by: [check.py], rule: "比較は json.dumps(sort_keys=True) の文字列。'withdrawn' / 'declined_by_user' / 'deleted_by_user' は ground.py が墓標として数える"}
+    valid_at:      {type: "string (日付)", required_by: [check.py], note: "形式は検査していない"}
+    scope:         {type: string, default: "''", rule: "'' は無条件 (根)。scopes.json の正規 ID か別名だけが台帳に入る。別名は append.py が正規 ID に置き換える"}
+    owner:         {type: string, default: "'shared'", rule: "棚の違い。同じ subject/predicate/scope でも owner が違えば矛盾ではない"}
+    source:        {type: string, receipt: true}
+    method:        {type: string, receipt: true}
+    unverified:    {type: "string (false 可)", receipt: true, rule: "未検証の範囲。false は「未検証なし」で、欠落ではない"}
+    supersedes:    {type: "string (id) | null", rule: "同じ key (subject, predicate, scope, owner) の旧版を覆う。参照先が無い・key が違う・循環は BROKEN_CHAIN (exit 3) で、その場合は覆ったことにならない"}
+    review_after:  {type: "ISO 日付 | null", rule: "過ぎると STALE。ISO でなければ NO_RECEIPT"}
+    review_condition: {type: string, rule: "いつ言い直してよいか (review_after は点検の鐘、condition は言い直しの許可 — append.py のコメント)"}
+    evidence_grade: {type: enum, values: [measured, decision, inference], enforced_by: [append.py], rule: "measured > decision > inference。低い等級で高い等級を覆うと GRADE_INVERSION"}
+    verdict:       {type: enum, values: [exception, contradiction, scope_coarse], enforced_by: [append.py], rule: "裁定のラベル。同じ scope に scope_coarse が 3 件以上で SCOPE_TREE"}
+    hold_reason:   {type: string, rule: "矛盾を意図して保留する理由"}
+    hold_until:    {type: "ISO 日付", rule: "過ぎると HOLD_EXPIRED。ISO でなければ NO_RECEIPT"}
+    copies:        {type: "list | any", rule: "値を写した先 (cron の本文・テンプレート・文書)。覆われたのに後継が copies_resolved を宣言していなければ STALE_COPY"}
+    copies_resolved: {type: bool, rule: "後継の claim に付ける。写し先を付け替えたという宣言"}
+    unattended:    {type: bool, rule: "PermissionClaim のうち無人実行に埋め込んだもの。鮮度切れで PERMISSION_STALE_STOP"}
+    prev_hash:     {type: string, computed_by: append.py, rule: "直前の claim の hash、最初は 'GENESIS'。呼び出し側が渡すと append.py が拒否 (exit 1)"}
+    hash:          {type: "string (sha256 hex)", computed_by: append.py, rule: "HashChain.canonical を参照。呼び出し側が渡すと拒否 (exit 1)"}
+  known_gap:
+    - id: G1
+      text: "append.py は required_by: [check.py] の 5 キーを確かめずに書き込む。subject の無い claim が exit 0 で入り、以後 check.py は exit 2 (台帳が読めない) で全検査が止まる。2026-12-15 に WSL で再現"
+
+PermissionClaim:
+  when: "predicate が 'permission' で始まる"
+  required_at_entrance:   # append.py。欠けると quarantine (exit 2)。空文字・0・false も欠落扱い (not c.get(k))
+    granted_by: 誰が
+    target: 何を
+    expiry_condition: いつまで / 何で終わるか
+    revoke_method: どう取り消せるか
+    last_restated_at: "付与者が最後に自分の言葉で言い直した日 (ISO 日付)"
+    effective_condition: "いつから / どの条件で効くか。無条件なら 'immediate'"
+  defaulted_at_entrance:
+    filled_by: "省略すると 'muse'。誰が 4 点を埋めたかの痕跡"
+  checked_by_check.py:
+    PERMISSION_INCOMPLETE: "上の 6 点のどれかが欠落・null・空 (append.py を通らずに入った場合)"
+    PERMISSION_STALE: "last_restated_at から 90 日超、unattended でない。次に使う直前に聞き直す"
+    PERMISSION_STALE_STOP: "90 日超かつ unattended。聞き直すまで止める"
+  note: "README は effective_judged_by と filled_by も必須と書いているが、コードとは違う (G3)"
+
+DecisionClaim:
+  when: "evidence_grade == 'decision'"
+  required_at_entrance: [decision_reason, review_condition]   # append.py。欠けると quarantine (exit 2)
+
+HashChain:
+  canonical: "json.dumps(claim から hash を除いたもの, ensure_ascii=False, sort_keys=True, separators=(',', ':')) の UTF-8 を sha256"
+  genesis: "GENESIS"
+  writer: append.py
+  verifier: check.py
+  note: "check.py は読み込み時に付けた _line も除いてから計算する"
+
+# ---------------------------------------------------------------------------
+
+ScopeRegistry:
+  file: scopes.json
+  shape:
+    scopes: "{正規 ID: 親の正規 ID}。'' が根"
+    aliases: "{別名: 正規 ID}"
+    comment: "任意。人が読む説明"
+  rules:
+    - "append.py: '' か正規 ID か別名でなければ quarantine。scopes.json が無いと '' 以外はすべて quarantine"
+    - "check.py: 有効な claim の scope が scopes に無ければ UNKNOWN_SCOPE。親子関係にある 2 つの scope で値が違えば OVERLAP"
+    - "sign.py: 署名時に scopes.json の sha256 を scopes_hash に残す。最新の署名から変わっていれば verify が失敗"
+  limitation: "木なので直交する条件 (曜日 × 重さ) は表せない (scopes.example.json の comment)"
+
+QuarantineRecord:
+  file: quarantine.jsonl
+  fields:
+    claim: "入口に来た claim (append.py が id を振った後の場合がある)"
+    reason: "'unknown scope ...' / 'permission missing [...]' / 'decision missing [...]'"
+    quarantined_at: "ISO 時刻 (VM のローカルのオフセット付き、秒まで)"
+  checked_by_check.py: "1 行でもあれば QUARANTINE (exit 1)"
+
+EntranceLogEntry:
+  file: entrance_log.jsonl
+  writer: "log_entrance.py <claims_added> [note]"
+  fields: {logged_at: ISO 時刻, claims_added: int, note: string}
+  checked_by_check.py: "直近 30 件のうち 10 件以上があり、すべて claims_added == 0 なら ENTRANCE。不正な JSON 行も ENTRANCE"
+  intent: "記録を閉じるたびに痕跡を残す。月ごとの抜き取りで漏れが見つかるのに 0 が続くなら、入口は儀式だけになっている (log_entrance.py の docstring)"
+
+SignatureRecord:
+  file: signatures.jsonl
+  fields:
+    signed_at: ISO 時刻
+    head_hash: "署名時の最後の claim の hash"
+    claim_count: int
+    scopes_hash: "scopes.json の sha256 | null"
+    signer: "'muse-vm'"
+    signature: "ssh-keygen -Y sign の出力 (namespace 'muse-memory-ledger')。上の 5 項目の canonical JSON に対する署名"
+  verify_rules:
+    - "全レコードの署名が keys/ledger_signing_key.pub で通る"
+    - "各レコードの head_hash が今の台帳の hash のどれかに一致する (台帳は追記だけされた)"
+    - "最新レコードの scopes_hash が今の scopes.json と一致する"
+  meaning: "署名は「その時点で台帳がこの内容だった」ことの証明。鮮度や矛盾とは別の軸 (README)"
+
+# ---------------------------------------------------------------------------
+# 終了コード (cron は出力の文字列ではなく数字で分岐する — check.py の docstring)
+
+ExitCodes:
+  append.py:
+    0: 追記した
+    1: "拒否した (hash 欄の持ち込み / verdict・evidence_grade の不正値 / id の重複)。どこにも書かない。assert ではないので python3 -O でも効く"
+    2: "quarantine に回した (未知の scope / PermissionClaim の 6 点の欠落 / DecisionClaim の 2 点の欠落)"
+    other: "stdin が JSON でない・claims.jsonl が無いなどは捕まえていない例外で 1 (G2)"
+  check.py:
+    0: "問題なし。署名してよい"
+    1: "内容の問題。署名してよい (内省の仕事)"
+    3: "整合性の問題 (HASH_CHAIN / BROKEN_CHAIN / DUPLICATE_ID)。署名しない"
+    2: "台帳が読めない (無い / 不正な JSON / オブジェクトでない / 必須キーの欠落)"
+  sign.py:
+    "sign": "0。ssh-keygen が失敗すると例外"
+    "verify (既定)": "0 = すべて通った、1 = 署名がまだ無い・どれかが失敗"
+  ground.py: "常に 0 (報告だけ)"
+  log_entrance.py: "常に 0"
+
+CheckProblems:
+  integrity:   # exit 3
+    HASH_CHAIN: "prev_hash か hash が合わない"
+    BROKEN_CHAIN: "supersedes の参照先が無い / key が違う / 循環 (循環は 1 回だけ、構成員だけを挙げる)"
+    DUPLICATE_ID: "同じ id が 2 回以上"
+  content:     # exit 1
+    CONTRADICTION: "有効な claim のうち同じ key で値が違う"
+    OVERLAP: "同じ subject/predicate/owner で、scope が祖先と子孫の関係にあり値が違う (例外か矛盾か)"
+    NO_RECEIPT: "source / method / unverified の欠落・null・空、または日付欄が ISO でない"
+    GRADE_INVERSION: "低い evidence_grade で高い等級を覆った"
+    STALE_COPY: "覆われた claim に copies があり、後継が copies_resolved を宣言していない"
+    UNKNOWN_SCOPE: "有効な claim の scope が scopes.json に無い"
+    SCOPE_TREE: "同じ scope に scope_coarse の裁定が 3 件以上"
+    ENTRANCE: "EntranceLogEntry を参照"
+    QUARANTINE: "quarantine.jsonl に 1 件以上"
+    PERMISSION_INCOMPLETE / PERMISSION_STALE / PERMISSION_STALE_STOP: "PermissionClaim を参照"
+    HOLD_EXPIRED: "hold_until を過ぎた"
+    STALE: "review_after を過ぎた"
+  always_printed: "claims= / active= / superseded= と、形式化していない範囲 (MEMORY.md の行数)・quarantine 件数・classification_change の件数。緑を単独で出さない"
+  ok_line: "OK: no contradiction within formalised scope (not a claim that the memory is correct)"
+
+GroundingReport:
+  writer: ground.py
+  output: "Markdown。claims の件数、MEMORY.md の行数、quarantine、entrance log、署名と verify の結果、check の警告、有効な permission、墓標、裁定、分類の変更、漏れ率 (leak_rate_first_measurement の最新、無ければ UNMEASURED)、測っていないことの一覧"
+  known_gap:
+    - id: G4
+      text: "ground.py の active は supersedes の参照先が実在するかも key も確かめずに覆ったことにする。check.py は有効な supersedes だけを数える。key の違う supersedes が 1 件あると check.py は active=2、ground.py は 1 active と出る。2026-12-15 に WSL で再現"
+
+# ---------------------------------------------------------------------------
+
+known_gaps_index:
+  G1: "Claim.known_gap — append.py が check.py の必須 5 キーを確かめない (再現済み)"
+  G2: "append.py は claims.jsonl が無いと FileNotFoundError (exit 1)。最初の 1 件を書く前に人手でファイルを作る必要がある (再現済み)"
+  G3: "README の Claim format 節は PermissionClaim の必須を 8 点 (6 点 + effective_judged_by + filled_by、欠ければ quarantine) と書くが、append.py が検査するのは 6 点だけで、filled_by は欠ければ 'muse' を入れ、effective_judged_by はどこも検査しない。同じ README の Files 節は「six required points」と書いていて README の中でも食い違う (コードと README を読んで確かめた)"
+  G4: "GroundingReport.known_gap — ground.py と check.py の active の数え方が違う (再現済み)"
