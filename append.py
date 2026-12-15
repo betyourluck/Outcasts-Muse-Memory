@@ -83,10 +83,12 @@ if "verdict" in c and c["verdict"] not in (
 if "evidence_grade" in c and c["evidence_grade"] not in (
         "measured", "decision", "inference"):
     reject("evidence_grade must be measured / decision / inference")
-# Permission claims need six points before they enter the ledger:
+# Permission claims need seven points before they enter the ledger:
 # granted_by (who), target (what), expiry_condition (until when / what
 # ends it), revoke_method (how it can be withdrawn), last_restated_at
 # (freshness: when the grantor last restated it in their own words),
+# restated_by (who restated it; freshness counts only when this is the
+# grantor, not an agent reading the old permission back),
 # effective_condition (from when / on what condition it takes effect;
 # "immediate" if unconditional). A permission
 # without an expiry condition is not yet a permission; it goes to
@@ -94,7 +96,7 @@ if "evidence_grade" in c and c["evidence_grade"] not in (
 # of the claim (filled_by), so self-widened scope leaves a trace.
 if c.get("predicate", "").startswith("permission"):
     required = ("granted_by", "target", "expiry_condition", "revoke_method",
-                "last_restated_at", "effective_condition")
+                "last_restated_at", "restated_by", "effective_condition")
     missing = [k for k in required if not c.get(k)]
     if missing:
         record = {"claim": c, "reason": f"permission missing {missing}",

@@ -25,7 +25,7 @@ def claim(**kw):
 PERMISSION = {"predicate": "permission.run", "granted_by": "master",
               "target": "cron job", "expiry_condition": "until revoked",
               "revoke_method": "master says stop",
-              "last_restated_at": "2026-12-15",
+              "last_restated_at": "2026-12-15", "restated_by": "master",
               "effective_condition": "immediate"}
 
 def hashed(c):

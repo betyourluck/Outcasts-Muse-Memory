@@ -258,11 +258,20 @@ def main():
         if c.get("predicate", "").startswith("permission"):
             for field in ("granted_by", "target", "expiry_condition",
                           "revoke_method", "last_restated_at",
-                          "effective_condition"):
+                          "restated_by", "effective_condition"):
                 if field not in c or c[field] is None or c[field] == "":
                     problems.append(("PERMISSION_INCOMPLETE",
                         f'{c["id"]} permission missing {field}; '
                         f'freshness/six-point check cannot pass silently'))
+            # Freshness is restored only by the grantor restating it.
+            # An agent reading the old permission back does not count:
+            # restated_by must name the grantor, not the agent.
+            rb = c.get("restated_by")
+            if rb and c.get("granted_by") and rb != c["granted_by"]:
+                problems.append(("PERMISSION_STALE",
+                    f'{c["id"]} {c["subject"]}.{c["predicate"]} restated_by '
+                    f'{rb!r} is not the grantor {c["granted_by"]!r}; '
+                    f'freshness not restored, re-ask the grantor'))
             lr = c.get("last_restated_at")
             if lr:
                 try:
