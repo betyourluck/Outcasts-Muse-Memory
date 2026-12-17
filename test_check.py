@@ -227,6 +227,21 @@ def permission_stale_conversational():
     assert code == 1 and "PERMISSION_STALE:" in out, out
 
 @test
+def permission_restated_by_non_grantor_is_stale():
+    today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    base = dict(predicate="permission_x", granted_by="master",
+                target="notes", expiry_condition="revoked",
+                revoke_method="say so", last_restated_at=today_jst,
+                effective_condition="always")
+    # The agent reading the old permission back does not restore
+    # freshness: restated_by must be the grantor.
+    code, out = run([claim("c001", restated_by="muse", **base)])
+    assert code == 1 and "PERMISSION_STALE:" in out, out
+    assert "PERMISSION_INCOMPLETE" not in out, out
+    code, out = run([claim("c001", restated_by="master", **base)])
+    assert code == 0 and "PERMISSION_STALE" not in out, out
+
+@test
 def permission_stale_unattended_exits_1():
     code, out = run([claim(
         "c001", predicate="permission_x",
@@ -262,6 +277,17 @@ def missing_required_key_exits_2():
 def permission_without_last_restated_at_warns():
     code, out = run([claim("c001", predicate="permission_x")])
     assert "PERMISSION_INCOMPLETE" in out, out
+
+@test
+def permission_without_restated_by_warns():
+    today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    code, out = run([claim(
+        "c001", predicate="permission_x", granted_by="master",
+        target="notes", expiry_condition="revoked",
+        revoke_method="say so", last_restated_at=today_jst,
+        effective_condition="always")])
+    assert code == 1 and "PERMISSION_INCOMPLETE" in out, out
+    assert "restated_by" in out, out
 
 @test
 def broken_supersedes_does_not_hide_contradiction():

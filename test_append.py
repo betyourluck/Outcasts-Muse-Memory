@@ -353,6 +353,16 @@ def copies_shape_rejected_at_entrance():
         code, out = L.append(claim(copies=["cron body"]))
         assert code == 0, (code, out)
 
+@test
+def permission_without_restated_by_quarantined():
+    p = {k: v for k, v in PERMISSION.items() if k != "restated_by"}
+    with Ledger() as L:
+        before = L.snapshot()
+        code, out = L.append(claim(**p))
+        assert code == 2 and "quarantined" in out, (code, out)
+        assert "restated_by" in out, out
+        assert L.snapshot() == before and L.quarantine(), out
+
 def main():
     try:
         import fcntl  # noqa: F401
