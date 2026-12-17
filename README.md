@@ -59,9 +59,11 @@ Rejections are explicit checks, not `assert`, so they hold under
   (`scopes.json`, see `scopes.example.json`) as a tree with aliases.
   A claim whose applicability condition nobody has declared does not
   silently become unconditional.
-- **Permission claims** need six points: `granted_by`, `target`,
+- **Permission claims** need seven points: `granted_by`, `target`,
   `expiry_condition`, `revoke_method`, `last_restated_at`,
-  `effective_condition`. Missing any → quarantine. A permission whose
+  `restated_by`, `effective_condition`. Freshness counts only when
+  `restated_by` is the grantor. Missing any → quarantine. A permission
+  whose
   conditions can't be written down is not a permission yet; it's the
   atmosphere of the moment.
 - **Decision claims** need `decision_reason` and `review_condition`.
@@ -101,7 +103,7 @@ comments). Fields: `id`, `subject`, `predicate`, `scope`, `owner`,
 `hold_until`, `copies`, `prev_hash`, `hash` (SHA-256 of canonical JSON
 without `hash`).
 
-Permission claims additionally carry the six points above;
+Permission claims additionally carry the seven points above;
 `filled_by` defaults to `muse`, `effective_judged_by` records who
 judges the effective condition.
 

@@ -289,7 +289,7 @@ def main():
                 if field not in c or c[field] is None or c[field] == "":
                     problems.append(("PERMISSION_INCOMPLETE",
                         f'{c["id"]} permission missing {field}; '
-                        f'freshness/six-point check cannot pass silently'))
+                        f'freshness/seven-point check cannot pass silently'))
             # Freshness is restored only by the grantor restating it.
             # An agent reading the old permission back does not count:
             # restated_by must name the grantor, not the agent.
