@@ -52,12 +52,12 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 | `test_check.py`・`test_append.py`・`test_misc.py` | テスト（形と件数は data_contract の `TestSuites`）。`test_append.py`・`test_misc.py` は POSIX、`test_misc.py` の署名の 2 件は `ssh-keygen` が要る | 変更したら 3 本とも |
 | `scopes.example.json` | scope の木と別名の見本。VM では `scopes.json` に写して使う | scope に触るとき |
 
-## 現状（2026-12-15）
+## 現状（2026-12-17）
 
 - 流れ: 作業ブランチ（Neo は `neo`、ミュゼは `fix/...` など）→ **`main` へ PR**。`main` が正。`develop` は 2026-12-17 に閉じた（利用者の裁定）。
   VM のコードはミュゼが `main` の版に揃えている。
-- テスト: `test_check.py` 30/30、`test_append.py` 26/26、`test_misc.py` 5/5（WSL の Kali、Python 3.13.11、ssh-keygen あり。ミュゼの VM でも同数）。
-- 既知の食い違い G1〜G7 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27。経緯は history.md、形は `data_contract.yaml` v3）。要点:
+- テスト: `test_check.py` 32/32、`test_append.py` 27/27、`test_misc.py` 5/5（WSL の Kali、Python 3.13.11、ssh-keygen あり。ミュゼの VM でも同数）。
+- 既知の食い違い G1〜G9 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27・16c85d9・fc053a4。経緯は history.md、形は `data_contract.yaml` v7）。要点:
   入口は JSON オブジェクト・必須 4 キー（subject / predicate / value / valid_at、null と空も欠落）・鍵の欄は文字列（scope / owner の null も拒否）を要求し、
   外れれば exit 1。`check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。`ground.py` は check の終了コードを出す。
   走っていないテストは通ったと数えない（`test_misc.py` は SKIP と数える、G8・16c85d9）。
@@ -68,9 +68,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 ## 未決
 
-既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。
-
-- **G9** 20ff7b0 の 7 点化に、README（62・104 行目、six points）と `check.py` の文言（six-point）が追従していない。`restated_by` の食い違いのテストが無い。ミュゼが別の小さな PR で直す予定。
+既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。未解消の G は無い（G9 は fc053a4 で解消）。
 
 - （観察、食い違いではない）テストのスキップは集計行（`3/5 passed, 2 skipped`）にしか出ず、終了コードは 0 のまま。
   終了コードだけで分岐する呼び出しを作るなら、スキップを見分ける手段が要る（data_contract `TestSuites.reporting`）。

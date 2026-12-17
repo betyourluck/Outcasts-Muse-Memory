@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 6
+  version: 7
   updated: 2026-12-15
   changes:
+    - "v7 (2026-12-17): ミュゼの PR #10 (fc053a4) に追従。G9 を解消済みにした。ExitCodes.append.py の 2 に残っていた「PermissionClaim の 6 点」を 7 点に直した (v6 で 7 点にしたときの Neo の取り残し)。TestSuites の件数を 32 / 27 にした"
     - "v6 (2026-12-17): main に直接入った 20ff7b0 に追従。PermissionClaim の必須に restated_by を足して 7 点にした。restated_by が granted_by と違えば PERMISSION_STALE。追従漏れを G9 として足した (README と check.py の文言が six のまま、restated_by の食い違いのテストが無い)。PR #8 (1d6a77a でマージ) の copies の形と STALE_COPY の推移的な解消、COPIES_SHAPE を先に書いた (コードより先に契約を変える)"
     - "v5 (2026-12-15): ミュゼの 16c85d9 に追従。G8 を解消済みにした (test_misc.py の署名の 2 件は SkipTest で SKIP と数える)。TestSuites に集計と終了コードの形を書いた。未解消の食い違いは無い"
     - "v4 (2026-12-15): ミュゼの 35f72f4 に追従。全スクリプトが UTF-8 を明示。テストの一覧 (TestSuites) を足した。新しい食い違い G8 (test_misc.py が NOT RUN を ok と数える) を足した"
@@ -107,7 +108,7 @@ PermissionClaim:
     effective_judged_by: "効く条件を誰が判定するかの記録。検査しない (README、129b5db)"
   known_gap:
     - id: G9
-      status: 未解消
+      status: "解消 (fc053a4、PR #10)"
       text: "20ff7b0 で必須が 7 点になったが、写し先 2 つが 6 点のまま: README の 62 行目と 104 行目 (six points、restated_by が載っていない) / check.py の PERMISSION_INCOMPLETE の文言 'freshness/six-point check'。restated_by が granted_by と違うときの PERMISSION_STALE にはテストが無い。2026-12-17 に main (20ff7b0) と PR #8 の先頭で grep して確かめた。ミュゼが別の小さな PR で直す予定"
 
 DecisionClaim:
@@ -172,7 +173,7 @@ ExitCodes:
   append.py:
     0: 追記した
     1: "拒否した (JSON オブジェクトでない / 必須 4 キーの欠落 / 鍵の欄が文字列でない / copies が文字列のリストでない (1d6a77a) / hash 欄の持ち込み / verdict・evidence_grade の不正値 / id の重複)。stderr に 'rejected: ...'、どこにも書かない。assert ではないので python3 -O でも効く"
-    2: "quarantine に回した (未知の scope / PermissionClaim の 6 点の欠落 / DecisionClaim の 2 点の欠落)"
+    2: "quarantine に回した (未知の scope / PermissionClaim の 7 点の欠落 / DecisionClaim の 2 点の欠落)"
     other: "stdin が JSON でないなどは捕まえていない例外で、トレースバックと exit 1。何も書かない"
   check.py:
     0: "問題なし。署名してよい"
@@ -226,8 +227,8 @@ GroundingReport:
 # テスト。どれも一時ディレクトリに台帳を作り、スクリプトを subprocess で走らせる。実行部は例外も失敗として数え、最後まで走る
 
 TestSuites:
-  test_check.py:  {target: check.py, count: 30, host: any}
-  test_append.py: {target: append.py, count: 26, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
+  test_check.py:  {target: check.py, count: 32, host: any}
+  test_append.py: {target: append.py, count: 27, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
   test_misc.py:   {target: "sign.py / ground.py / log_entrance.py", count: 5, host: "POSIX。署名の 2 件は ssh-keygen が要る。無ければ SKIP (16c85d9)", added: 35f72f4}
   reporting:
     tally: "'N/M passed'。test_misc.py はスキップがあれば ', K skipped' を足し、N にスキップを含めない (16c85d9)"
@@ -250,4 +251,4 @@ known_gaps_index:
   G6: "解消 (2837b27)。Claim.known_gap — scope / owner が null の claim が入口を通り、check.py が CHECKER_CRASH で exit 2 だった"
   G7: "解消 (2837b27)。GroundingReport.known_gap — check.py が落ちても ground.py は「check warnings now: 0」と報告していた"
   G8: "解消 (16c85d9)。TestSuites.known_gap — test_misc.py が ssh-keygen の無い環境で NOT RUN の 2 件を ok と数え、5/5 passed と出していた。今は 3/5 passed, 2 skipped"
-  G9: "未解消。PermissionClaim.known_gap — 20ff7b0 の 7 点化に README (2 か所) と check.py の文言が追従していない、restated_by の食い違いのテストが無い"
+  G9: "解消 (fc053a4、PR #10: README と check.py の文言を seven に、restated_by のテストを 3 本 — 付与者以外の言い直し / check.py で欠落 / 入口で欠落。守りを外す誤り 4 通りをすべて捕まえることを Neo が確認)。PermissionClaim.known_gap — 20ff7b0 の 7 点化に README (2 か所) と check.py の文言が追従していない、restated_by の食い違いのテストが無い"
