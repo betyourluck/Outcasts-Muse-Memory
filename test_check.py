@@ -187,6 +187,15 @@ def copies_shape_rejects_string_and_dict_list():
         claim("c002", value=2, supersedes="c001", copies=["cron body"],
               copies_resolved=True)])
     assert code == 1 and "COPIES_SHAPE" in out, out
+    # Ancestor dict-list, grandchild proper list resolving: without
+    # the shape guard before STALE_COPY this reaches set() on dicts
+    # and crashes instead of warning.
+    code, out = run([
+        claim("c001", copies=[{"where": "cron body"}]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"]),
+        claim("c003", value=2, supersedes="c002", copies=["cron body"],
+              copies_resolved=True)])
+    assert code == 1 and "COPIES_SHAPE" in out, out
     # Direct successor with a proper list still resolves (unchanged).
     code, out = run([
         claim("c001", copies=["cron body"]),
