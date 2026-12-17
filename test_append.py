@@ -337,6 +337,22 @@ def null_scope_owner_rejected():
             assert code == 1 and "not null" in out, (kw, code, out)
             assert L.snapshot() == before and not L.quarantine(), kw
 
+@test
+def copies_shape_rejected_at_entrance():
+    # copies must be a list of strings; a bare string would become a
+    # character set in check.py, a dict list would crash it.
+    for kw in ({"copies": "cron body"},
+               {"copies": [{"where": "cron body"}]},
+               {"copies": None}):
+        with Ledger() as L:
+            before = L.snapshot()
+            code, out = L.append(claim(**kw))
+            assert code == 1 and "copies must be a list of strings" in out, (kw, code, out)
+            assert L.snapshot() == before and not L.quarantine(), kw
+    with Ledger() as L:
+        code, out = L.append(claim(copies=["cron body"]))
+        assert code == 0, (code, out)
+
 def main():
     try:
         import fcntl  # noqa: F401

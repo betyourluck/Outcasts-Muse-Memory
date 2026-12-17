@@ -152,6 +152,58 @@ def stale_copy_warns_until_resolved():
     assert "STALE_COPY" not in out, out
 
 @test
+def stale_copy_resolved_by_grandchild():
+    # c001 -> c002 (unresolved) -> c003 (resolved, same copies):
+    # neither c001 nor c002 should warn.
+    code, out = run([
+        claim("c001", copies=["cron body"]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"]),
+        claim("c003", value=2, supersedes="c002", copies=["cron body"],
+              copies_resolved=True)])
+    assert "STALE_COPY" not in out, out
+    # A descendant resolving a smaller copy set does not clear c001.
+    code, out = run([
+        claim("c001", copies=["cron body", "template"]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"]),
+        claim("c003", value=2, supersedes="c002", copies=["cron body"],
+              copies_resolved=True)])
+    assert "STALE_COPY: c001" in out, out
+    assert "STALE_COPY: c002" not in out, out
+
+@test
+def copies_shape_rejects_string_and_dict_list():
+    # copies as a bare string: set("body") is a character set, and a
+    # grandchild with copies="cron body" would silently clear it.
+    code, out = run([
+        claim("c001", copies="body"),
+        claim("c002", value=2, supersedes="c001", copies=["x"]),
+        claim("c003", value=2, supersedes="c002", copies="cron body",
+              copies_resolved=True)])
+    assert code == 1 and "COPIES_SHAPE" in out, out
+    # copies as a list of dicts: set() would raise TypeError and the
+    # checker would crash (exit 2) instead of warning.
+    code, out = run([
+        claim("c001", copies=[{"where": "cron body"}]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"],
+              copies_resolved=True)])
+    assert code == 1 and "COPIES_SHAPE" in out, out
+    # Ancestor dict-list, grandchild proper list resolving: without
+    # the shape guard before STALE_COPY this reaches set() on dicts
+    # and crashes instead of warning.
+    code, out = run([
+        claim("c001", copies=[{"where": "cron body"}]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"]),
+        claim("c003", value=2, supersedes="c002", copies=["cron body"],
+              copies_resolved=True)])
+    assert code == 1 and "COPIES_SHAPE" in out, out
+    # Direct successor with a proper list still resolves (unchanged).
+    code, out = run([
+        claim("c001", copies=["cron body"]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"],
+              copies_resolved=True)])
+    assert "COPIES_SHAPE" not in out and "STALE_COPY" not in out, out
+
+@test
 def stale_review_after_warns():
     code, out = run([claim("c001", review_after="2020-01-01")])
     assert "STALE:" in out, out

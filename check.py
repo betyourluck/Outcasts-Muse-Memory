@@ -171,10 +171,37 @@ def main():
     for x in claims:
         if x.get("supersedes"):
             successors_by_id.setdefault(x["supersedes"], []).append(x)
+    def descendants(cid):
+        seen = set()
+        stack = [(x, True) for x in successors_by_id.get(cid, [])]
+        while stack:
+            x, direct = stack.pop()
+            if x["id"] in seen:
+                continue
+            seen.add(x["id"])
+            yield x, direct
+            stack.extend((y, False)
+                         for y in successors_by_id.get(x["id"], []))
+    def copies_shape_ok(v):
+        return isinstance(v, list) and all(isinstance(x, str) for x in v)
     for c in claims:
-        if c["id"] in superseded and c.get("copies"):
-            successors = successors_by_id.get(c["id"], [])
-            resolved = any(x.get("copies_resolved") for x in successors)
+        if "copies" in c and not copies_shape_ok(c["copies"]):
+            problems.append(("COPIES_SHAPE",
+                f'{c["id"]} copies must be a list of strings: '
+                f'{c["copies"]!r}'))
+    for c in claims:
+        if c["id"] in superseded and c.get("copies") and copies_shape_ok(c["copies"]):
+            # A resolution declared further down the chain also counts,
+            # but only if it names every copy this claim listed; a
+            # descendant resolving a different (smaller) copy set must
+            # not silently clear this claim's copies. A direct
+            # successor's bare copies_resolved still counts, as before.
+            resolved = any(
+                x.get("copies_resolved")
+                and (direct
+                     or (copies_shape_ok(x.get("copies"))
+                         and set(c["copies"]) <= set(x["copies"])))
+                for x, direct in descendants(c["id"]))
             if not resolved:
                 problems.append(("STALE_COPY",
                     f'{c["id"]} superseded but copies not declared resolved: '
