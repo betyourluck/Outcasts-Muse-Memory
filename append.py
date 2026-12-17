@@ -69,6 +69,9 @@ for k in ("subject", "predicate", "scope", "owner", "id", "supersedes",
 for k in ("scope", "owner"):
     if k in c and c[k] is None:
         reject(f"{k} must be a string, not null (omit it for the default)")
+if "copies" in c and not (isinstance(c["copies"], list)
+                          and all(isinstance(x, str) for x in c["copies"])):
+    reject("copies must be a list of strings")
 if "hash" in c or "prev_hash" in c:
     reject("hash fields are computed here")
 # Optional fields: owner (default 'shared'), verdict (adjudication label),

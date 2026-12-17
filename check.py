@@ -182,8 +182,15 @@ def main():
             yield x, direct
             stack.extend((y, False)
                          for y in successors_by_id.get(x["id"], []))
+    def copies_shape_ok(v):
+        return isinstance(v, list) and all(isinstance(x, str) for x in v)
     for c in claims:
-        if c["id"] in superseded and c.get("copies"):
+        if "copies" in c and not copies_shape_ok(c["copies"]):
+            problems.append(("COPIES_SHAPE",
+                f'{c["id"]} copies must be a list of strings: '
+                f'{c["copies"]!r}'))
+    for c in claims:
+        if c["id"] in superseded and c.get("copies") and copies_shape_ok(c["copies"]):
             # A resolution declared further down the chain also counts,
             # but only if it names every copy this claim listed; a
             # descendant resolving a different (smaller) copy set must
@@ -192,7 +199,8 @@ def main():
             resolved = any(
                 x.get("copies_resolved")
                 and (direct
-                     or set(c["copies"]) <= set(x.get("copies") or []))
+                     or (copies_shape_ok(x.get("copies"))
+                         and set(c["copies"]) <= set(x["copies"])))
                 for x, direct in descendants(c["id"]))
             if not resolved:
                 problems.append(("STALE_COPY",
