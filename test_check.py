@@ -279,6 +279,17 @@ def permission_without_last_restated_at_warns():
     assert "PERMISSION_INCOMPLETE" in out, out
 
 @test
+def permission_without_restated_by_warns():
+    today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    code, out = run([claim(
+        "c001", predicate="permission_x", granted_by="master",
+        target="notes", expiry_condition="revoked",
+        revoke_method="say so", last_restated_at=today_jst,
+        effective_condition="always")])
+    assert code == 1 and "PERMISSION_INCOMPLETE" in out, out
+    assert "restated_by" in out, out
+
+@test
 def broken_supersedes_does_not_hide_contradiction():
     code, out = run([
         claim("c001", value=1),
