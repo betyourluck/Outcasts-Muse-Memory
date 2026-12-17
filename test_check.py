@@ -152,6 +152,25 @@ def stale_copy_warns_until_resolved():
     assert "STALE_COPY" not in out, out
 
 @test
+def stale_copy_resolved_by_grandchild():
+    # c001 -> c002 (unresolved) -> c003 (resolved, same copies):
+    # neither c001 nor c002 should warn.
+    code, out = run([
+        claim("c001", copies=["cron body"]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"]),
+        claim("c003", value=2, supersedes="c002", copies=["cron body"],
+              copies_resolved=True)])
+    assert "STALE_COPY" not in out, out
+    # A descendant resolving a smaller copy set does not clear c001.
+    code, out = run([
+        claim("c001", copies=["cron body", "template"]),
+        claim("c002", value=2, supersedes="c001", copies=["cron body"]),
+        claim("c003", value=2, supersedes="c002", copies=["cron body"],
+              copies_resolved=True)])
+    assert "STALE_COPY: c001" in out, out
+    assert "STALE_COPY: c002" not in out, out
+
+@test
 def stale_review_after_warns():
     code, out = run([claim("c001", review_after="2020-01-01")])
     assert "STALE:" in out, out

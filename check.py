@@ -171,10 +171,29 @@ def main():
     for x in claims:
         if x.get("supersedes"):
             successors_by_id.setdefault(x["supersedes"], []).append(x)
+    def descendants(cid):
+        seen = set()
+        stack = [(x, True) for x in successors_by_id.get(cid, [])]
+        while stack:
+            x, direct = stack.pop()
+            if x["id"] in seen:
+                continue
+            seen.add(x["id"])
+            yield x, direct
+            stack.extend((y, False)
+                         for y in successors_by_id.get(x["id"], []))
     for c in claims:
         if c["id"] in superseded and c.get("copies"):
-            successors = successors_by_id.get(c["id"], [])
-            resolved = any(x.get("copies_resolved") for x in successors)
+            # A resolution declared further down the chain also counts,
+            # but only if it names every copy this claim listed; a
+            # descendant resolving a different (smaller) copy set must
+            # not silently clear this claim's copies. A direct
+            # successor's bare copies_resolved still counts, as before.
+            resolved = any(
+                x.get("copies_resolved")
+                and (direct
+                     or set(c["copies"]) <= set(x.get("copies") or []))
+                for x, direct in descendants(c["id"]))
             if not resolved:
                 problems.append(("STALE_COPY",
                     f'{c["id"]} superseded but copies not declared resolved: '
