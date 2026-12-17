@@ -56,7 +56,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 - 流れ: 作業ブランチ（Neo は `neo`、ミュゼは `fix/...` など）→ **`main` へ PR**。`main` が正。`develop` は 2026-12-17 に閉じた（利用者の裁定）。
   VM のコードはミュゼが `main` の版に揃えている。
-- テスト: `test_check.py` 28/28、`test_append.py` 25/25、`test_misc.py` 5/5（WSL の Kali、Python 3.13.11、ssh-keygen あり。ミュゼの VM でも同数）。
+- テスト: `test_check.py` 30/30、`test_append.py` 26/26、`test_misc.py` 5/5（WSL の Kali、Python 3.13.11、ssh-keygen あり。ミュゼの VM でも同数）。
 - 既知の食い違い G1〜G7 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27。経緯は history.md、形は `data_contract.yaml` v3）。要点:
   入口は JSON オブジェクト・必須 4 キー（subject / predicate / value / valid_at、null と空も欠落）・鍵の欄は文字列（scope / owner の null も拒否）を要求し、
   外れれば exit 1。`check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。`ground.py` は check の終了コードを出す。
@@ -64,15 +64,13 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 - 残っていた小さな未決もミュゼが片付けた（35f72f4）: `test_check.py` の実行部が例外で止まらない / 全スクリプトが UTF-8 を明示 / `test_misc.py` を追加。
 - 役割: コードはミュゼが書いて `main` へ PR し、VM もミュゼが揃える。Neo は検証（WSL で再現）と、Neo の台帳（この 4 点）の追従。
 - 許可の必須は `restated_by` を足して 7 点（20ff7b0）。付与者以外が言い直しても鮮度は戻らない。
+- STALE_COPY は後継を推移的にたどる（孫以降は祖先の `copies` を全部含むときだけ解消）。`copies` は文字列のリストに限り、外れれば入口で exit 1、`check.py` は `COPIES_SHAPE`（PR #8、1d6a77a）。
 
 ## 未決
 
 既知の食い違いの詳細は `data_contract.yaml` の `known_gaps_index`（解消したものも番号ごと残す）。
 
 - **G9** 20ff7b0 の 7 点化に、README（62・104 行目、six points）と `check.py` の文言（six-point）が追従していない。`restated_by` の食い違いのテストが無い。ミュゼが別の小さな PR で直す予定。
-- **PR #8（STALE_COPY を孫以降の後継でも解消扱い、`COPIES_SHAPE`）はマージ待ち。** 契約は先に `data_contract.yaml` v6 に書いた。
-  Neo の確認は済み（509610b）: テスト 30/26/5、守りを外す誤り 2 つ（`check.py` の形の検査・`append.py` の `copies` の拒否）をどちらもテストが捕まえる。
-  マージされたら、台帳の「PR #8」の注記と `count_with_pr8` を外す。
 
 - （観察、食い違いではない）テストのスキップは集計行（`3/5 passed, 2 skipped`）にしか出ず、終了コードは 0 のまま。
   終了コードだけで分岐する呼び出しを作るなら、スキップを見分ける手段が要る（data_contract `TestSuites.reporting`）。

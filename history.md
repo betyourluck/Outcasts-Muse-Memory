@@ -81,4 +81,6 @@
 - Neo の確認（WSL）: 509610b で 30/26/5。前回すり抜けた 2 つの誤りを入れ直すと、どちらも検出された — `check.py` の形の検査を外すと test_check 29/30
   （`copies_shape_rejects_string_and_dict_list` が FAIL）、`append.py` の `copies` の検査を外すと test_append 25/26（`copies_shape_rejected_at_entrance` が FAIL）。
   PR #8 は Neo の側で止める理由が無くなった。台帳 PR #9 に、TestSuites の件数（PR #8 込み 30/26）と CLAUDE.md の未決を足した。
+- 利用者の指示で、Neo が PR #8 をマージした（1d6a77a、merge commit、先頭が確認済みの 509610b であることを固定して）。マージ後の `main` で test_check 30/30・test_append 26/26・test_misc 5/5。
+  台帳から「PR #8・マージ待ち」の注記と `count_with_pr8` を外し、件数を 30 / 26 に、契約の注記を 1d6a77a に置き換えた。
 
