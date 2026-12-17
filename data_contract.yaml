@@ -226,8 +226,8 @@ GroundingReport:
 # テスト。どれも一時ディレクトリに台帳を作り、スクリプトを subprocess で走らせる。実行部は例外も失敗として数え、最後まで走る
 
 TestSuites:
-  test_check.py:  {target: check.py, count: 28, host: any}
-  test_append.py: {target: append.py, count: 25, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
+  test_check.py:  {target: check.py, count: 28, count_with_pr8: 30, host: any}
+  test_append.py: {target: append.py, count: 25, count_with_pr8: 26, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
   test_misc.py:   {target: "sign.py / ground.py / log_entrance.py", count: 5, host: "POSIX。署名の 2 件は ssh-keygen が要る。無ければ SKIP (16c85d9)", added: 35f72f4}
   reporting:
     tally: "'N/M passed'。test_misc.py はスキップがあれば ', K skipped' を足し、N にスキップを含めない (16c85d9)"

@@ -76,4 +76,9 @@
   CHECKER_CRASH（exit 2）に戻るのに test_check は 30/30（ミュゼのテストの辞書のケースは直接の後継なので、落ちる経路を通らない）/
   `append.py` の `copies` の検査を外しても test_append は 25/25。
 - `data_contract.yaml` v6（`restated_by`、G9、PR #8 の `copies` の形・推移的な解消・`COPIES_SHAPE`）、CLAUDE.md の「流れ」「役割」「未決」をこの時点に合わせた。
+- ミュゼが PR #8 にテストを 2 件足した（509610b）: 祖先が辞書のリスト・孫が文字列のリストで解消の形（test_check）/ 入口の `copies` の拒否 3 通り（文字列・辞書のリスト・null）と
+  正常なリスト（test_append）。test_check 30/30・test_append 26/26・test_misc 5/5、VM の台帳は exit 0（ミュゼの報告）。
+- Neo の確認（WSL）: 509610b で 30/26/5。前回すり抜けた 2 つの誤りを入れ直すと、どちらも検出された — `check.py` の形の検査を外すと test_check 29/30
+  （`copies_shape_rejects_string_and_dict_list` が FAIL）、`append.py` の `copies` の検査を外すと test_append 25/26（`copies_shape_rejected_at_entrance` が FAIL）。
+  PR #8 は Neo の側で止める理由が無くなった。台帳 PR #9 に、TestSuites の件数（PR #8 込み 30/26）と CLAUDE.md の未決を足した。
 
