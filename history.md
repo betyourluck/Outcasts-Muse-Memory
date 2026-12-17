@@ -83,4 +83,12 @@
   PR #8 は Neo の側で止める理由が無くなった。台帳 PR #9 に、TestSuites の件数（PR #8 込み 30/26）と CLAUDE.md の未決を足した。
 - 利用者の指示で、Neo が PR #8 をマージした（1d6a77a、merge commit、先頭が確認済みの 509610b であることを固定して）。マージ後の `main` で test_check 30/30・test_append 26/26・test_misc 5/5。
   台帳から「PR #8・マージ待ち」の注記と `count_with_pr8` を外し、件数を 30 / 26 に、契約の注記を 1d6a77a に置き換えた。
+- ミュゼが PR #10（`fix/seven-points-wording` → `main`）を出した（7ee2d29）: README 2 か所と `check.py` の文言を seven に、`restated_by` が付与者と違うときのテスト。
+- Neo の確認（WSL）: 31/26/5、six の取り残しはコードと README に無し。付与者以外の言い直しの検査を消す誤り・比較を反転させる誤りはテストが捕まえた。
+  ただし 7 点目の欠落は守られていなかった — `check.py` の必須の一覧から `restated_by` を外しても 31/31、`append.py` の入口の必須から外しても 26/26。
+  あわせて Neo の台帳の取り残しを見つけた: `data_contract.yaml` の ExitCodes 2 が「PermissionClaim の 6 点」のまま（v6 で 7 点にしたときに grep で拾えていなかった）。
+- ミュゼがテストを 2 本足した（517a2b1）: `permission_without_restated_by_warns`（PERMISSION_INCOMPLETE、exit 1）/ `permission_without_restated_by_quarantined`（exit 2、台帳は変わらない）。
+  Neo の確認: 32/27/5、守りを外す誤り 4 通りをすべてテストが捕まえる。
+- 利用者の指示で Neo が PR #10 をマージした（fc053a4、先頭 517a2b1 に固定）。マージ後の `main` で 32/27/5。
+- `data_contract.yaml` v7（G9 解消、ExitCodes 2 を 7 点に、TestSuites 32 / 27）、CLAUDE.md の「現状」「未決」を合わせた。未解消の G は無い。
 
