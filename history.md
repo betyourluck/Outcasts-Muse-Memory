@@ -53,3 +53,27 @@
 - Neo の側で確かめたこと（WSL）: ssh-keygen ありで test_check 28/28・test_append 25/25・test_misc 5/5 / PATH から外すと `SKIP` 2 件、`3/5 passed, 2 skipped`、exit 0。
   スキップがあっても exit 0 なので、スキップは集計行にしか出ない — 食い違いではなく契約の形として `TestSuites.reporting` に書いた。
   `data_contract.yaml` v5（未解消の G は無し）、CLAUDE.md の北極星にテストも含めた。
+  PR #6 としてミュゼがマージした（49da49a）。
+
+## 2026-12-17 — main への直接コミットの追従、PR #8 の確認、develop を閉じる
+
+- 2026-12-15 の後、ミュゼが `main` に直接 2 コミットを入れていた: 1140b87（README を「緑を単独で出さない」の線で書き直し）/
+  20ff7b0（許可の必須に `restated_by` を足して 7 点、付与者以外が言い直しても鮮度は戻らない）。`develop` は 49da49a で止まっていた。
+- ミュゼが PR #8（`fix/stale-copy-transitive` → `main`、1bebb1f）を出した: STALE_COPY を孫以降の後継の解消宣言でも消す。孫以降は祖先の `copies` を全部含むときだけ。
+- Neo の確認（WSL）: PR の先頭で test_check 29/29・test_append 25/25・test_misc 5/5、追加テストは修正前の `check.py`（20ff7b0）で FAIL（28/29）。
+  `copies` の型で 2 つ壊れることを再現した: 文字列だと `set()` が文字単位になり、祖先 "body"・孫 "cron body" で解消扱い → 修正前は STALE_COPY（exit 1）、
+  PR では OK（exit 0）/ 辞書のリストだと `TypeError` で CHECKER_CRASH（exit 2）。直接の後継が解消する形は変化なし。
+  ついでに 20ff7b0 の追従漏れを見つけた（G9: README 2 か所と `check.py` の文言が six、`restated_by` の食い違いのテストが無い）。
+- ミュゼの返答: VM の `copies` は 5 件（c019・c027・c028・c030・c031）とも文字列のリスト。入口で `copies` を文字列のリストに限り、`check.py` 側も型を見て想定外なら警告にする。
+  Neo の推奨: 型検査は PR #8 に、six と `restated_by` のテストは 20ff7b0 の追従なので別の小さな PR に。
+- 利用者の裁定: `develop` を閉じ、作業ブランチから `main` へ PR する流れに統一。`develop` の先頭（49da49a）が `main` に含まれ、`develop` だけのコミットが 0 件、
+  `develop` 宛ての PR が 0 件であることを確かめてから、リモートの `develop` を消した。
+- ミュゼが PR #8 に型検査を足した（9b24260）: `check.py` は `copies` が文字列のリストでない claim に `COPIES_SHAPE`（exit 1）を出し、集合比較は形が正しいときだけ。
+  `append.py` は入口で `copies` を文字列のリストに限る。テスト 3 通りを追加、test_check 30/30・test_append 25/25・test_misc 5/5、VM の台帳は exit 0（ミュゼの報告）。
+  six と `restated_by` のテストは別の PR にする（ミュゼ）。
+- Neo の確認（WSL）: 9b24260 でテスト 30/25/5。境界 4 通り（文字列・辞書のリスト × 孫・直接）はすべて `COPIES_SHAPE`（exit 1）で、黙って緑にも CHECKER_CRASH にもならない。
+  守りを外す誤りを入れると、どちらも検出されなかった: `check.py` の STALE_COPY の前の形の検査を外すと、祖先が辞書のリスト・孫が文字列のリストの形で
+  CHECKER_CRASH（exit 2）に戻るのに test_check は 30/30（ミュゼのテストの辞書のケースは直接の後継なので、落ちる経路を通らない）/
+  `append.py` の `copies` の検査を外しても test_append は 25/25。
+- `data_contract.yaml` v6（`restated_by`、G9、PR #8 の `copies` の形・推移的な解消・`COPIES_SHAPE`）、CLAUDE.md の「流れ」「役割」「未決」をこの時点に合わせた。
+

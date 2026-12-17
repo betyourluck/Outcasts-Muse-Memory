@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 5
+  version: 6
   updated: 2026-12-15
   changes:
+    - "v6 (2026-12-17): main に直接入った 20ff7b0 に追従。PermissionClaim の必須に restated_by を足して 7 点にした。restated_by が granted_by と違えば PERMISSION_STALE。追従漏れを G9 として足した (README と check.py の文言が six のまま、restated_by の食い違いのテストが無い)。PR #8 (9b24260、マージ待ち) の copies の形と STALE_COPY の推移的な解消、COPIES_SHAPE を先に書いた (コードより先に契約を変える)"
     - "v5 (2026-12-15): ミュゼの 16c85d9 に追従。G8 を解消済みにした (test_misc.py の署名の 2 件は SkipTest で SKIP と数える)。TestSuites に集計と終了コードの形を書いた。未解消の食い違いは無い"
     - "v4 (2026-12-15): ミュゼの 35f72f4 に追従。全スクリプトが UTF-8 を明示。テストの一覧 (TestSuites) を足した。新しい食い違い G8 (test_misc.py が NOT RUN を ok と数える) を足した"
     - "v3 (2026-12-15): ミュゼの 2837b27 に追従。G6 (scope / owner の null を入口で拒否) と G7 (ground.py が check の終了コードと CHECKER FAILED を出す) を解消済みにした。未解消の食い違いは無い"
@@ -50,7 +51,7 @@ Claim:
     keys: [subject, predicate, value, valid_at]
     rule: "キーが無い・null・空文字はどれも欠落。check.py が求めるのはキーがあることだけなので、入口のほうが厳しい — value: null や '' の claim は check.py なら読めるが、入口で入れない"
     id: "要求しない。無ければ append.py が振る"
-    types: "subject / predicate / scope / owner / id / supersedes / valid_at は、欄があって null でなければ文字列であること (943c8a3)。null は型の検査を素通りするが、scope と owner の null は別に拒否する (2837b27、G6)。省略すれば既定値 ('' / 'shared') になる。supersedes の null は「覆わない」の形なので許可、id の null は振り直す"
+    types: "subject / predicate / scope / owner / id / supersedes / valid_at は、欄があって null でなければ文字列であること (943c8a3)。null は型の検査を素通りするが、scope と owner の null は別に拒否する (2837b27、G6)。省略すれば既定値 ('' / 'shared') になる。supersedes の null は「覆わない」の形なので許可、id の null は振り直す。copies は欄があれば文字列のリストであること (null も拒否、PR #8)"
   fields:
     id:            {type: string, required_by: [check.py], assigned_by: append.py, rule: "省略すると c + 3 桁 (既存の c\\d+ の最大 + 1)。明示した値はそのまま。重複は append.py が拒否 (exit 1)、check.py は DUPLICATE_ID (exit 3)"}
     subject:       {type: string, required_by: [check.py]}
@@ -69,8 +70,8 @@ Claim:
     verdict:       {type: enum, values: [exception, contradiction, scope_coarse], enforced_by: [append.py], rule: "裁定のラベル。同じ scope に scope_coarse が 3 件以上で SCOPE_TREE"}
     hold_reason:   {type: string, rule: "矛盾を意図して保留する理由"}
     hold_until:    {type: "ISO 日付", rule: "過ぎると HOLD_EXPIRED。ISO でなければ NO_RECEIPT"}
-    copies:        {type: "list | any", rule: "値を写した先 (cron の本文・テンプレート・文書)。覆われたのに後継が copies_resolved を宣言していなければ STALE_COPY"}
-    copies_resolved: {type: bool, rule: "後継の claim に付ける。写し先を付け替えたという宣言"}
+    copies:        {type: "list[string]", enforced_by: [append.py, check.py], rule: "値を写した先 (cron の本文・テンプレート・文書)。文字列のリストでなければ append.py は拒否 (exit 1)、check.py は COPIES_SHAPE (PR #8 から。それまでは list | any で、文字列だと文字単位の集合になって誤判定、辞書のリストだと CHECKER_CRASH になり得た)。VM の台帳の 5 件 (c019・c027・c028・c030・c031) はすべて文字列のリスト"}
+    copies_resolved: {type: bool, rule: "後継の claim に付ける。写し先を付け替えたという宣言。直接の後継の宣言は無条件に効く。孫以降の宣言は、その claim の copies が祖先の copies をすべて含むときだけ効く (PR #8)"}
     unattended:    {type: bool, rule: "PermissionClaim のうち無人実行に埋め込んだもの。鮮度切れで PERMISSION_STALE_STOP"}
     prev_hash:     {type: string, computed_by: append.py, rule: "直前の claim の hash、最初は 'GENESIS'。呼び出し側が渡すと append.py が拒否 (exit 1)"}
     hash:          {type: "string (sha256 hex)", computed_by: append.py, rule: "HashChain.canonical を参照。呼び出し側が渡すと拒否 (exit 1)"}
@@ -93,15 +94,21 @@ PermissionClaim:
     expiry_condition: いつまで / 何で終わるか
     revoke_method: どう取り消せるか
     last_restated_at: "付与者が最後に自分の言葉で言い直した日 (ISO 日付)"
+    restated_by: "誰が言い直したか。鮮度が戻るのは付与者 (granted_by) が言い直したときだけ — 古い許可を読み返したエージェントは数えない (20ff7b0)"
     effective_condition: "いつから / どの条件で効くか。無条件なら 'immediate'"
   defaulted_at_entrance:
     filled_by: "省略すると 'muse'。誰が 4 点を埋めたかの痕跡"
   checked_by_check.py:
-    PERMISSION_INCOMPLETE: "上の 6 点のどれかが欠落・null・空 (append.py を通らずに入った場合)"
+    PERMISSION_INCOMPLETE: "上の 7 点のどれかが欠落・null・空 (append.py を通らずに入った場合)"
+    "PERMISSION_STALE (restated_by)": "restated_by と granted_by がどちらもあって違う。日付が新しくても鮮度は戻らない、付与者に聞き直す (20ff7b0)"
     PERMISSION_STALE: "last_restated_at から 90 日超、unattended でない。次に使う直前に聞き直す"
     PERMISSION_STALE_STOP: "90 日超かつ unattended。聞き直すまで止める"
   recorded_not_required:
     effective_judged_by: "効く条件を誰が判定するかの記録。検査しない (README、129b5db)"
+  known_gap:
+    - id: G9
+      status: 未解消
+      text: "20ff7b0 で必須が 7 点になったが、写し先 2 つが 6 点のまま: README の 62 行目と 104 行目 (six points、restated_by が載っていない) / check.py の PERMISSION_INCOMPLETE の文言 'freshness/six-point check'。restated_by が granted_by と違うときの PERMISSION_STALE にはテストが無い。2026-12-17 に main (20ff7b0) と PR #8 の先頭で grep して確かめた。ミュゼが別の小さな PR で直す予定"
 
 DecisionClaim:
   when: "evidence_grade == 'decision'"
@@ -164,7 +171,7 @@ SignatureRecord:
 ExitCodes:
   append.py:
     0: 追記した
-    1: "拒否した (JSON オブジェクトでない / 必須 4 キーの欠落 / 鍵の欄が文字列でない / hash 欄の持ち込み / verdict・evidence_grade の不正値 / id の重複)。stderr に 'rejected: ...'、どこにも書かない。assert ではないので python3 -O でも効く"
+    1: "拒否した (JSON オブジェクトでない / 必須 4 キーの欠落 / 鍵の欄が文字列でない / copies が文字列のリストでない (PR #8) / hash 欄の持ち込み / verdict・evidence_grade の不正値 / id の重複)。stderr に 'rejected: ...'、どこにも書かない。assert ではないので python3 -O でも効く"
     2: "quarantine に回した (未知の scope / PermissionClaim の 6 点の欠落 / DecisionClaim の 2 点の欠落)"
     other: "stdin が JSON でないなどは捕まえていない例外で、トレースバックと exit 1。何も書かない"
   check.py:
@@ -189,7 +196,8 @@ CheckProblems:
     OVERLAP: "同じ subject/predicate/owner で、scope が祖先と子孫の関係にあり値が違う (例外か矛盾か)"
     NO_RECEIPT: "source / method / unverified の欠落・null・空、または日付欄が ISO でない"
     GRADE_INVERSION: "低い evidence_grade で高い等級を覆った"
-    STALE_COPY: "覆われた claim に copies があり、後継が copies_resolved を宣言していない"
+    STALE_COPY: "覆われた claim に copies があり、後継のどれも copies_resolved で解消していない (後継は推移的にたどる、規則は Claim.copies_resolved — PR #8)"
+    COPIES_SHAPE: "copies が文字列のリストでない。この claim は STALE_COPY の集合比較から外す (PR #8)"
     UNKNOWN_SCOPE: "有効な claim の scope が scopes.json に無い"
     SCOPE_TREE: "同じ scope に scope_coarse の裁定が 3 件以上"
     ENTRANCE: "EntranceLogEntry を参照"
@@ -242,3 +250,4 @@ known_gaps_index:
   G6: "解消 (2837b27)。Claim.known_gap — scope / owner が null の claim が入口を通り、check.py が CHECKER_CRASH で exit 2 だった"
   G7: "解消 (2837b27)。GroundingReport.known_gap — check.py が落ちても ground.py は「check warnings now: 0」と報告していた"
   G8: "解消 (16c85d9)。TestSuites.known_gap — test_misc.py が ssh-keygen の無い環境で NOT RUN の 2 件を ok と数え、5/5 passed と出していた。今は 3/5 passed, 2 skipped"
+  G9: "未解消。PermissionClaim.known_gap — 20ff7b0 の 7 点化に README (2 か所) と check.py の文言が追従していない、restated_by の食い違いのテストが無い"
