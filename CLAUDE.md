@@ -56,7 +56,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 - 流れ: 作業ブランチ（Neo は `neo`、ミュゼは `fix/...` など）→ **`main` へ PR**。`main` が正。`develop` は 2026-12-17 に閉じた（利用者の裁定）。
   VM のコードはミュゼが `main` の版に揃えている。
-- テスト: `test_check.py` 39/39、`test_append.py` 29/29、`test_misc.py` 5/5（ミュゼの VM、ssh-keygen あり）。
+- テスト: `test_check.py` 39/39、`test_append.py` 29/29、`test_misc.py` 7/7（ミュゼの VM、ssh-keygen あり）。
 - 既知の食い違い G1〜G9 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27・16c85d9・fc053a4。経緯は history.md、形は `data_contract.yaml` v9）。要点:
   入口は JSON オブジェクト・必須 4 キー（subject / predicate / value / valid_at、null と空も欠落）・鍵の欄は文字列（scope / owner の null も拒否）を要求し、
   外れれば exit 1。`check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。`ground.py` は check の終了コードを出す。

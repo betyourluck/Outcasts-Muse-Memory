@@ -8,7 +8,19 @@ import json, sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-n = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+try:
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+except ValueError:
+    print("rejected: claims_added must be a non-negative integer",
+          file=sys.stderr)
+    sys.exit(1)
+# check.py preflight stops (exit 2, no signing) on a negative
+# claims_added. This script is the only writer, so refuse it here
+# instead of leaving a line that stops every later check.
+if n < 0:
+    print("rejected: claims_added must be a non-negative integer",
+          file=sys.stderr)
+    sys.exit(1)
 note = sys.argv[2] if len(sys.argv) > 2 else ""
 record = {
     "logged_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),

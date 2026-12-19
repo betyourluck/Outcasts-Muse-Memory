@@ -134,7 +134,7 @@ judges the effective condition.
   scope stated, check exit code reported — never "warnings: 0" over a
   crashed checker.
 - `log_entrance.py` — entrance log: hard claims seen vs. formalised.
-- `test_check.py` / `test_append.py` / `test_misc.py` — 73 tests.
+- `test_check.py` / `test_append.py` / `test_misc.py` — 75 tests.
   Skipped tests count as skipped, never as passed. `test_append.py`
   needs POSIX (`fcntl`); on Windows it prints `NOT RUN` and exits 2.
 - `scopes.example.json` — example scope registry. Copy to

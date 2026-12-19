@@ -54,6 +54,32 @@ def log_entrance_appends_record():
         assert rows[0]["claims_added"] == 3 and rows[0]["note"] == "note", rows
 
 @test
+def log_entrance_rejects_negative():
+    # A negative claims_added stops check.py preflight (exit 2) on
+    # every later run; the only writer must refuse it at the door.
+    with Dir() as d:
+        code, out = d.run("log_entrance.py", "-1")
+        assert code == 1 and "non-negative" in out, (code, out)
+        assert not (d.dir / "entrance_log.jsonl").exists(), out
+        code, out = d.run("log_entrance.py", "three")
+        assert code == 1 and "non-negative" in out, (code, out)
+        assert not (d.dir / "entrance_log.jsonl").exists(), out
+
+@test
+def data_contract_yaml_parses():
+    # The contract is the source of truth for nouns/types/exit codes;
+    # a stray quote once made v9 unreadable as YAML.
+    contract = HERE / "data_contract.yaml"
+    if not contract.exists():
+        raise SkipTest("no data_contract.yaml beside the tests")
+    try:
+        import yaml
+    except ImportError:
+        raise SkipTest("no PyYAML")
+    parsed = yaml.safe_load(contract.read_text(encoding="utf-8"))
+    assert parsed["meta"]["version"] >= 9, parsed.get("meta")
+
+@test
 def ground_reports_check_exit_code():
     with Dir() as d:
         code, out = d.run("ground.py")
