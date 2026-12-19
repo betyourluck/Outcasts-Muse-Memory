@@ -77,6 +77,12 @@ class Ledger:
                            env=env)
         return r.returncode, r.stdout + r.stderr
 
+    def append_raw(self, text):
+        r = subprocess.run([sys.executable, "append.py"], cwd=self.dir,
+                           input=text, capture_output=True, text=True,
+                           encoding="utf-8")
+        return r.returncode, r.stdout + r.stderr
+
     def check(self):
         r = subprocess.run([sys.executable, "check.py"], cwd=self.dir,
                            capture_output=True, text=True, encoding="utf-8")
@@ -362,6 +368,46 @@ def permission_without_restated_by_quarantined():
         assert code == 2 and "quarantined" in out, (code, out)
         assert "restated_by" in out, out
         assert L.snapshot() == before and L.quarantine(), out
+
+@test
+def preflight_rejected_claims_rejected_at_entrance():
+    # Neo's PR #12 review: these ten inputs used to append with exit 0
+    # and then stop check.py preflight with exit 2 on every later run.
+    cases = (
+        ({"valid_at": "2026-12-14T03:14:00"}, "valid_at must be"),
+        ({"valid_at": "yesterday"}, "valid_at must be"),
+        ({"valid_at": "2026-12-14 03:14"}, "valid_at must be"),
+        ({"owner": ""}, "owner must be"),
+        ({"supersedes": ""}, "supersedes must be"),
+        ({"copies_resolved": "yes"}, "copies_resolved must be"),
+        ({"unattended": 1}, "unattended must be"),
+        ({"source": ["t"]}, "source must be"),
+        ({"unverified": ["x"]}, "unverified must be"),
+        ({"_line": 5}, "_line is reserved"),
+    )
+    for kw, marker in cases:
+        with Ledger() as L:
+            before = L.snapshot()
+            code, out = L.append(claim(**kw))
+            assert code == 1 and marker in out, (kw, code, out)
+            assert L.snapshot() == before and not L.quarantine(), kw
+    # The offset-datetime form preflight accepts still enters, and the
+    # resulting ledger does not stop at preflight.
+    with Ledger() as L:
+        code, out = L.append(claim(valid_at="2026-12-14T03:14+09:00"))
+        assert code == 0, (code, out)
+        code, out = L.check()
+        assert code == 0 and "preflight:" in out, (code, out)
+
+@test
+def duplicate_json_key_rejected_at_entrance():
+    with Ledger() as L:
+        before = L.snapshot()
+        raw = ('{"subject": "s", "predicate": "p", "value": 1, '
+               '"value": 2, "valid_at": "2026-12-15"}')
+        code, out = L.append_raw(raw)
+        assert code == 1 and "duplicate JSON key 'value'" in out, (code, out)
+        assert L.snapshot() == before and not L.quarantine()
 
 def main():
     try:

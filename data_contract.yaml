@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 8
+  version: 9
   updated: 2026-12-20
   changes:
+    - "v9 (2026-12-20): PR #12 の Neo レビューへの修正。check.py プリフライトと同じ規則を append.py の入口拒否 (exit 1) にも入れ、入口を通った claim がプリフライトで止まらないようにした (valid_at 形式、owner / supersedes の空文字、copies_resolved / unattended の真偽値、文字列欄、unverified の型、_line、入力の JSON 重複キー)。分母は矛盾検査の前に数えて結果と並べて出す形に記述を直し、プリフライト停止・CHECKER_CRASH では分母行が出ないことを明記。テストは test_check 39 / test_append 29 / test_misc 5"
     - "v8 (2026-12-20): check.py に矛盾検査前のプリフライトを足した。物理行・主張行・飛ばした空白/コメント行の分母を出し、主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・valid_at 形式、scopes/entrance/quarantine の形式不正を exit 2 で止める。review_after 等の任意日付不正は内容問題のまま。test_check を 37 件にした"
     - "v7 (2026-12-17): ミュゼの PR #10 (fc053a4) に追従。G9 を解消済みにした。ExitCodes.append.py の 2 に残っていた「PermissionClaim の 6 点」を 7 点に直した (v6 で 7 点にしたときの Neo の取り残し)。TestSuites の件数を 32 / 27 にした"
     - "v6 (2026-12-17): main に直接入った 20ff7b0 に追従。PermissionClaim の必須に restated_by を足して 7 点にした。restated_by が granted_by と違えば PERMISSION_STALE。追従漏れを G9 として足した (README と check.py の文言が six のまま、restated_by の食い違いのテストが無い)。PR #8 (1d6a77a でマージ) の copies の形と STALE_COPY の推移的な解消、COPIES_SHAPE を先に書いた (コードより先に契約を変える)"
@@ -51,21 +52,21 @@ Claim:
   required_at_entrance:   # append.py (129b5db)。満たさなければ拒否 (exit 1)、どこにも書かない
     object: "JSON オブジェクトであること"
     keys: [subject, predicate, value, valid_at]
-    rule: "キーが無い・null・空文字はどれも欠落。check.py のプリフライトは必須キーと核心項目の型を見るが、value: null や '' の claim は読めるので入口のほうが厳しい"
+    rule: "キーが無い・null・空文字はどれも欠落。value: null や '' は check.py では読めるが入口で拒否する。逆に、check.py プリフライトが exit 2 で止める形 (valid_at の形式不正、owner / supersedes の空文字、copies_resolved / unattended が真偽値でない、文字列欄が文字列でない、unverified が文字列でも真偽値でもない、_line の持ち込み、入力 JSON の重複キー) は入口でも exit 1 で拒否する。入口を通った claim がプリフライトで止まらないことが契約"
     id: "要求しない。無ければ append.py が振る"
-    types: "subject / predicate / scope / owner / id / supersedes / valid_at は、欄があって null でなければ文字列であること (943c8a3)。null は型の検査を素通りするが、scope と owner の null は別に拒否する (2837b27、G6)。省略すれば既定値 ('' / 'shared') になる。supersedes の null は「覆わない」の形なので許可、id の null は振り直す。copies は欄があれば文字列のリストであること (null も拒否、1d6a77a)"
+    types: "subject / predicate / scope / owner / id / supersedes / valid_at は、欄があって null でなければ文字列であること (943c8a3)。null は型の検査を素通りするが、scope と owner の null は別に拒否する (2837b27、G6)。owner の空文字と supersedes の空文字も拒否する (省略すれば既定値 '' / 'shared'、supersedes の null は「覆わない」の形なので許可、id の null は振り直す)。valid_at は ISO 日付かオフセット付き ISO 日時。copies は欄があれば文字列のリスト (null も拒否、1d6a77a)。copies_resolved / unattended は真偽値。source / method 等の文字列欄は文字列か null。unverified は文字列・真偽値・null のどれか。_line は予約欄で持ち込み禁止。入力 JSON の重複キーは後勝ちにせず拒否する"
   fields:
     id:            {type: string, required_by: [check.py], assigned_by: append.py, rule: "省略すると c + 3 桁 (既存の c\\d+ の最大 + 1)。明示した値はそのまま。重複は append.py が拒否 (exit 1)、check.py は DUPLICATE_ID (exit 3)"}
     subject:       {type: string, required_by: [check.py]}
     predicate:     {type: string, required_by: [check.py], rule: "'permission' で始まると PermissionClaim。'classification_change' と 'leak_rate_first_measurement' は check.py / ground.py が数える"}
     value:         {type: any JSON, required_by: [check.py], rule: "比較は json.dumps(sort_keys=True) の文字列。'withdrawn' / 'declined_by_user' / 'deleted_by_user' は ground.py が墓標として数える"}
-    valid_at:      {type: "string (ISO 日付 | オフセット付き ISO 日時)", required_by: [check.py], enforced_by: [check.py], note: "形式不正はプリフライトで exit 2。オフセットの無い日時は曖昧なので拒否"}
+    valid_at:      {type: "string (ISO 日付 | オフセット付き ISO 日時)", required_by: [check.py], enforced_by: [append.py, check.py], note: "形式不正は入口で exit 1、台帳にあればプリフライトで exit 2。オフセットの無い日時は曖昧なので拒否"}
     scope:         {type: string, default: "''", rule: "'' は無条件 (根)。scopes.json の正規 ID か別名だけが台帳に入る。別名は append.py が正規 ID に置き換える"}
-    owner:         {type: string, default: "'shared'", rule: "棚の違い。同じ subject/predicate/scope でも owner が違えば矛盾ではない"}
+    owner:         {type: string, default: "'shared'", enforced_by: [append.py, check.py], rule: "棚の違い。同じ subject/predicate/scope でも owner が違えば矛盾ではない。空文字は拒否 (省略すれば 'shared')"}
     source:        {type: string, receipt: true}
     method:        {type: string, receipt: true}
-    unverified:    {type: "string (false 可)", receipt: true, rule: "未検証の範囲。false は「未検証なし」で、欠落ではない"}
-    supersedes:    {type: "string (id) | null", rule: "同じ key (subject, predicate, scope, owner) の旧版を覆う。参照先が無い・key が違う・循環は BROKEN_CHAIN (exit 3) で、その場合は覆ったことにならない"}
+    unverified:    {type: "string | bool | null", receipt: true, enforced_by: [append.py, check.py], rule: "未検証の範囲。false は「未検証なし」で、欠落ではない。リスト等は入口で exit 1、台帳にあればプリフライトで exit 2"}
+    supersedes:    {type: "string (id) | null", enforced_by: [append.py, check.py], rule: "空文字は拒否。 "同じ key (subject, predicate, scope, owner) の旧版を覆う。参照先が無い・key が違う・循環は BROKEN_CHAIN (exit 3) で、その場合は覆ったことにならない"}
     review_after:  {type: "ISO 日付 | null", rule: "過ぎると STALE。ISO でなければ NO_RECEIPT"}
     review_condition: {type: string, rule: "いつ言い直してよいか (review_after は点検の鐘、condition は言い直しの許可 — append.py のコメント)"}
     evidence_grade: {type: enum, values: [measured, decision, inference], enforced_by: [append.py, check.py], rule: "measured > decision > inference。低い等級で高い等級を覆うと GRADE_INVERSION。不正値は check.py のプリフライトで exit 2"}
@@ -73,8 +74,8 @@ Claim:
     hold_reason:   {type: string, rule: "矛盾を意図して保留する理由"}
     hold_until:    {type: "ISO 日付", rule: "過ぎると HOLD_EXPIRED。ISO でなければ NO_RECEIPT"}
     copies:        {type: "list[string]", enforced_by: [append.py, check.py], rule: "値を写した先 (cron の本文・テンプレート・文書)。文字列のリストでなければ append.py は拒否 (exit 1)、check.py は COPIES_SHAPE (1d6a77a から。それまでは list | any で、文字列だと文字単位の集合になって誤判定、辞書のリストだと CHECKER_CRASH になり得た)。VM の台帳の 5 件 (c019・c027・c028・c030・c031) はすべて文字列のリスト"}
-    copies_resolved: {type: bool, enforced_by: [check.py], rule: "後継の claim に付ける。写し先を付け替えたという宣言。直接の後継の宣言は無条件に効く。孫以降の宣言は、その claim の copies が祖先の copies をすべて含むときだけ効く (1d6a77a)"}
-    unattended:    {type: bool, enforced_by: [check.py], rule: "PermissionClaim のうち無人実行に埋め込んだもの。鮮度切れで PERMISSION_STALE_STOP"}
+    copies_resolved: {type: bool, enforced_by: [append.py, check.py], rule: "後継の claim に付ける。写し先を付け替えたという宣言。直接の後継の宣言は無条件に効く。孫以降の宣言は、その claim の copies が祖先の copies をすべて含むときだけ効く (1d6a77a)"}
+    unattended:    {type: bool, enforced_by: [append.py, check.py], rule: "PermissionClaim のうち無人実行に埋め込んだもの。鮮度切れで PERMISSION_STALE_STOP"}
     prev_hash:     {type: string, computed_by: append.py, rule: "直前の claim の hash、最初は 'GENESIS'。呼び出し側が渡すと append.py が拒否 (exit 1)"}
     hash:          {type: "string (sha256 hex)", computed_by: append.py, rule: "HashChain.canonical を参照。呼び出し側が渡すと拒否 (exit 1)"}
   known_gap:
@@ -211,7 +212,7 @@ CheckProblems:
     PREFLIGHT: "stderr に 'error: preflight: ...'。分母・重複キー・核心項目・補助ファイルの形式不正。署名しない"
   checker_died:   # exit 2
     CHECKER_CRASH: "main() の中で例外。stderr に 'CHECKER_CRASH: <型>: <文言>'。stdout には何も出ないことがある"
-  always_printed: "preflight: の入力分母 (物理行・主張行・飛ばした空白/コメント行・補助ファイルの状態)、claims= / active= / superseded=、形式化していない範囲 (MEMORY.md の行数)・quarantine 件数・classification_change の件数。緑を単独で出さない"
+  printed_with_result: "検査が結果まで到達したとき、preflight: の入力分母 (物理行・主張行・飛ばした空白/コメント行・補助ファイルの状態。分母は矛盾検査の前に数えるが、行として出すのは結果と並べる位置)、claims= / active= / superseded=、形式化していない範囲 (MEMORY.md の行数、無ければ missing、読めなければ unreadable)・quarantine 件数・classification_change の件数を出す。緑を単独で出さない。プリフライトで止まったときと CHECKER_CRASH のときは分母行が出ない (stderr の理由だけ)"
   ok_line: "OK: no contradiction within formalised scope (not a claim that the memory is correct)"
 
 GroundingReport:
@@ -230,8 +231,8 @@ GroundingReport:
 # テスト。どれも一時ディレクトリに台帳を作り、スクリプトを subprocess で走らせる。実行部は例外も失敗として数え、最後まで走る
 
 TestSuites:
-  test_check.py:  {target: check.py, count: 37, host: any}
-  test_append.py: {target: append.py, count: 27, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
+  test_check.py:  {target: check.py, count: 39, host: any}
+  test_append.py: {target: append.py, count: 29, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
   test_misc.py:   {target: "sign.py / ground.py / log_entrance.py", count: 5, host: "POSIX。署名の 2 件は ssh-keygen が要る。無ければ SKIP (16c85d9)", added: 35f72f4}
   reporting:
     tally: "'N/M passed'。test_misc.py はスキップがあれば ', K skipped' を足し、N にスキップを含めない (16c85d9)"

@@ -8,7 +8,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 ## 北極星
 
 **検査が保証するのは「形式化した範囲の中に矛盾が無い」ことだけで、記憶が正しいことではない。緑を単独で出さない。**
-`check.py` は矛盾検査の前に、物理行・主張行・飛ばした空白/コメント行の分母を出し、OK のときも形式化していない範囲（MEMORY.md の行数）・quarantine の件数・分類の変更を必ず並べて出す（README）。
+`check.py` は矛盾検査の前に、物理行・主張行・飛ばした空白/コメント行の分母を数え、結果と並べて出し、OK のときも形式化していない範囲（MEMORY.md の行数）・quarantine の件数・分類の変更を必ず並べて出す（README）。
 **検査の結果を読む側も、テストも同じ**: `ground.py` は check の終了コードを必ず出し、検査が落ちたら「警告 0」を単独で出さない（G7）。
 テストは走っていないものを通ったと数えない（G8）。
 検査器が落ちたときは署名しない側（exit 2）に倒れる（failures #5）。
@@ -56,8 +56,8 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 - 流れ: 作業ブランチ（Neo は `neo`、ミュゼは `fix/...` など）→ **`main` へ PR**。`main` が正。`develop` は 2026-12-17 に閉じた（利用者の裁定）。
   VM のコードはミュゼが `main` の版に揃えている。
-- テスト: `test_check.py` 37/37、`test_append.py` 27/27、`test_misc.py` 5/5（ミュゼの VM、ssh-keygen あり）。
-- 既知の食い違い G1〜G9 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27・16c85d9・fc053a4。経緯は history.md、形は `data_contract.yaml` v8）。要点:
+- テスト: `test_check.py` 39/39、`test_append.py` 29/29、`test_misc.py` 5/5（ミュゼの VM、ssh-keygen あり）。
+- 既知の食い違い G1〜G9 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27・16c85d9・fc053a4。経緯は history.md、形は `data_contract.yaml` v9）。要点:
   入口は JSON オブジェクト・必須 4 キー（subject / predicate / value / valid_at、null と空も欠落）・鍵の欄は文字列（scope / owner の null も拒否）を要求し、
   外れれば exit 1。`check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。`ground.py` は check の終了コードを出す。
   走っていないテストは通ったと数えない（`test_misc.py` は SKIP と数える、G8・16c85d9）。
@@ -65,7 +65,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 - 役割: コードはミュゼが書いて `main` へ PR し、VM もミュゼが揃える。Neo は検証（WSL で再現）と、Neo の台帳（この 4 点）の追従。
 - 許可の必須は `restated_by` を足して 7 点（20ff7b0）。付与者以外が言い直しても鮮度は戻らない。
 - STALE_COPY は後継を推移的にたどる（孫以降は祖先の `copies` を全部含むときだけ解消）。`copies` は文字列のリストに限り、外れれば入口で exit 1、`check.py` は `COPIES_SHAPE`（PR #8、1d6a77a）。
-- `check.py` のプリフライトは、主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・`valid_at` 形式、補助ファイルの形式不正を exit 2 で止める。`review_after` 等の任意日付不正は内容問題のままにして、他検査を止めない。
+- `check.py` のプリフライトは、主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・`valid_at` 形式、補助ファイルの形式不正を exit 2 で止める。`review_after` 等の任意日付不正は内容問題のままにして、他検査を止めない。同じ規則は `append.py` の入口でも exit 1 で拒否し、入口を通った claim がプリフライトで止まらないようにする（PR #12 の Neo レビュー）。分母は矛盾検査の前に数え、結果と並べて出す。プリフライトで止まったときと `CHECKER_CRASH` のときは分母行が出ない。
 
 ## 未決
 

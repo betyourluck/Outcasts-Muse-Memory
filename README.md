@@ -70,8 +70,13 @@ Rejections are explicit checks, not `assert`, so they hold under
 - **Decision claims** need `decision_reason` and `review_condition`.
   A decision without a reason and a revisit trigger is just a mood
   with a timestamp.
-- **Non-string key fields, null scope/owner** → rejected. Null is not
-  absent.
+- **Anything check.py preflight would reject** → rejected at the door:
+  duplicate JSON keys, malformed `valid_at`, empty `owner` /
+  `supersedes`, non-boolean `copies_resolved` / `unattended`,
+  non-string receipt fields, a list-valued `unverified`, or a
+  caller-supplied `_line`. The ledger is append-only, so a claim that
+  entered here and stopped preflight there would stop signing on every
+  later run. Null scope/owner is not absent, either.
 
 ## Design notes
 
@@ -79,7 +84,8 @@ Rejections are explicit checks, not `assert`, so they hold under
   after the fact shifts what is being checked. The translation is where
   the ambiguity lives, so it happens once, consciously, at the door.
 - **Count what was read.** Before contradiction checks, `check.py`
-  prints physical lines, claim lines, and skipped blank/comment lines.
+  counts physical lines, claim lines, and skipped blank/comment lines,
+  and prints that denominator with the result.
   A comment after claims have started, a duplicate JSON key, a malformed
   core field, or a malformed auxiliary file stops the check with exit 2
   instead of being silently skipped or overwritten.
@@ -128,7 +134,7 @@ judges the effective condition.
   scope stated, check exit code reported — never "warnings: 0" over a
   crashed checker.
 - `log_entrance.py` — entrance log: hard claims seen vs. formalised.
-- `test_check.py` / `test_append.py` / `test_misc.py` — 69 tests.
+- `test_check.py` / `test_append.py` / `test_misc.py` — 73 tests.
   Skipped tests count as skipped, never as passed. `test_append.py`
   needs POSIX (`fcntl`); on Windows it prints `NOT RUN` and exits 2.
 - `scopes.example.json` — example scope registry. Copy to

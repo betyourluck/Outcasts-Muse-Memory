@@ -58,6 +58,8 @@ def ground_reports_check_exit_code():
     with Dir() as d:
         code, out = d.run("ground.py")
         assert code == 0 and "check exit code: 0" in out, (code, out)
+        # The preflight denominator line is not a warning.
+        assert "check warnings now: 0" in out, out
         assert "Unmeasured" in out, out
 
 @test

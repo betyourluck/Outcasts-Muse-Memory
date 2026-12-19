@@ -104,3 +104,5 @@
 - `ground.py` は `preflight:` 行を警告として数えない。テストは test_check 37/37・test_append 27/27・test_misc 5/5。
   VM の実台帳は 37 行中主張 34・コメント 3 で exit 0、署名 verify 22 件 OK（ミュゼの報告）。
 - `data_contract.yaml` v8、CLAUDE.md、README.md をこの形に合わせた。
+- Neo が PR #12 をレビューした（WSL、Python 3.13.11）: テスト 37/27/5 は再現。指摘は 3 点 — (1) `append.py` が通すのにプリフライトが exit 2 で止める入力が 10 通りあり、追記専用の台帳では一度入ると署名が止まり続ける、(2) 変異 27 通りのうち 14 通りがテストを素通りする（`CHECKER_CRASH` 経路と `ground.py` の `preflight:` 除外を含む）、(3) 契約書の「入口のほうが厳しい」が逆で、新しい拒否条件と分母の print 位置が実態と合っていない。あわせて入口の JSON 重複キーが後勝ちで残っていた。
+- ミュゼが 3 点とも直した: プリフライトと同じ規則を `append.py` の拒否（exit 1）に入れ、入力の重複キーも入口で拒否。テストに 10 通りの入口拒否・重複キー・`CHECKER_CRASH` 経路・補助ファイルの形と重複キー・分母の状態表示・`MEMORY.md` missing・`ground.py` の警告 0 を足した（test_check 39/39・test_append 29/29・test_misc 5/5）。`data_contract.yaml` v9、CLAUDE.md、README.md を実態に合わせた。

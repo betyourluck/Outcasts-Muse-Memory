@@ -362,10 +362,18 @@ def malformed_core_fields_exit_2():
         ({"copies_resolved": "yes"}, "copies_resolved must be"),
         ({"source": ["test"]}, "source must be"),
         ({"_line": 99}, "_line is reserved"),
+        ({"owner": ""}, "owner must be"),
+        ({"supersedes": ""}, "supersedes must be"),
+        ({"unattended": 1}, "unattended must be"),
+        ({"unverified": ["x"]}, "unverified must be"),
+        ({"predicate": ""}, "predicate must be"),
+        ({"method": ["test"]}, "method must be"),
     ]
     for kw, marker in cases:
         code, out = run([claim("c001", **kw)])
         assert code == 2 and marker in out, (kw, code, out)
+    code, out = run([claim("")])
+    assert code == 2 and "id must be" in out, (code, out)
     # Offset datetimes are part of the existing ledger format.
     code, out = run([claim("c001", valid_at="2026-12-14T03:14+09:00")])
     assert code == 0, out
@@ -386,6 +394,61 @@ def malformed_auxiliary_files_exit_2():
     code, out = run([claim("c001")],
                     aux={"quarantine.jsonl": "[]\n"})
     assert code == 2 and "quarantine.jsonl line 1" in out, (code, out)
+    code, out = run([claim("c001")], scopes_raw="[]")
+    assert code == 2 and "root must be" in out, (code, out)
+    code, out = run([claim("c001")],
+                    scopes_raw='{"scopes": {"work": 1}, "aliases": {}}')
+    assert code == 2 and "scopes must map" in out, (code, out)
+    code, out = run([claim("c001")],
+                    scopes_raw='{"scopes": {}, "aliases": {"w": 1}}')
+    assert code == 2 and "aliases must map" in out, (code, out)
+    code, out = run(
+        [claim("c001")],
+        aux={"entrance_log.jsonl":
+             '{"claims_added": 1, "claims_added": 2}\n'})
+    assert code == 2 and "duplicate JSON key" in out, (code, out)
+    code, out = run(
+        [claim("c001")],
+        aux={"quarantine.jsonl": '{"reason": "x", "reason": "y"}\n'})
+    assert code == 2 and "duplicate JSON key" in out, (code, out)
+    code, out = run(
+        [claim("c001")],
+        aux={"entrance_log.jsonl": '{"claims_added": true}\n'})
+    assert code == 2 and "claims_added" in out, (code, out)
+
+@test
+def preflight_output_reports_auxiliary_state_and_missing_memory():
+    code, out = run(
+        [claim("c001")],
+        aux={"entrance_log.jsonl": '\n{"claims_added": 1}\n',
+             "quarantine.jsonl": "\n\n"},
+        env={"HOME": "/nonexistent-memory-ledger-test-home"})
+    assert code == 0, (code, out)
+    assert "scopes=loaded(1)" in out, out
+    assert "entrance_log=loaded(1,blank=1)" in out, out
+    assert "quarantine=loaded(0,blank=2)" in out, out
+    assert "unformalised=MEMORY.md missing bullets" in out, out
+
+@test
+def checker_crash_exits_2_not_1():
+    # Guard the top-level except: a crash inside main() must exit 2,
+    # never 1 (cron reads 1 as "content problems, sign anyway").
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        source = (HERE / "check.py").read_text(encoding="utf-8")
+        source = source.replace(
+            "sys.exit(main())",
+            "raise RuntimeError('injected crash')", 1)
+        (td / "check.py").write_text(source, encoding="utf-8")
+        (td / "claims.jsonl").write_text(
+            json.dumps(chain([claim("c001")])[0]) + "\n", encoding="utf-8")
+        (td / "scopes.json").write_text(
+            json.dumps({"scopes": {"": None}, "aliases": {}}),
+            encoding="utf-8")
+        r = subprocess.run([sys.executable, "check.py"], cwd=td,
+                           capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        assert r.returncode == 2 and "CHECKER_CRASH" in out, (r.returncode, out)
 
 def main():
     failed = 0
