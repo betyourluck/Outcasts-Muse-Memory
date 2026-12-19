@@ -108,3 +108,6 @@
 - ミュゼが 3 点とも直した: プリフライトと同じ規則を `append.py` の拒否（exit 1）に入れ、入力の重複キーも入口で拒否。テストに 10 通りの入口拒否・重複キー・`CHECKER_CRASH` 経路・補助ファイルの形と重複キー・分母の状態表示・`MEMORY.md` missing・`ground.py` の警告 0 を足した（test_check 39/39・test_append 29/29・test_misc 5/5）。`data_contract.yaml` v9、CLAUDE.md、README.md を実態に合わせた。
 - Neo の再検証（ab4eac3）: 前回の 3 点は解消、テスト 39/29/5 再現。新しい指摘 2 点 — `data_contract.yaml` v9 の引用符が途中で閉じて YAML として読めない / `log_entrance.py -1` が負の `claims_added` を書き、以後の検査が exit 2 で止まる。ミュゼが両方直し、契約書が読めるテストと負の数の拒否テストを足した（test_misc 7/7）。
 - Neo の変異検証（a7613bc）: `check.py`・`ground.py` の 27 通りはすべてテストが捕まえた（前回は 14 通り素通り）。`append.py` の 14 通り中 5 通りが素通りで、重い 1 件は文字列欄の型検査を `source` だけに減らしても落ちないこと（`method: ["x"]` が入口を通り検査が exit 2 で止まり続ける形）。軽い 4 件は入口の `scopes.json` 形検査で、外しても検査側が止める。ミュゼが入口拒否テストに `method` のケースを足し、変異で 28/29 に落ちることを確かめた。
+- Neo の再検証（ab7eb91）: テスト 39/29/7（スキップなし）。誤りを入れない版を基準にして注入し直し、文字列欄の型検査を `source` だけに減らすと `test_append.py` が 28/29 で落ちる、`log_entrance.py` の 2 つの拒否を外すとそれぞれ `test_misc.py` が 6/7 で落ちることを確かめた。入口の `scopes.json` の形の検査 4 つは素通りのまま（軽い、CLAUDE.md の未決に観察として残す）。
+  前回の注入では、環境に `data_contract.yaml` を置かなかったため YAML のテストがスキップになり、基準の判定が崩れていた。注入の前に、誤りを入れない版が同じ環境でスキップなしに通ることを確かめる。
+- 利用者の指示で Neo が PR #12 をマージした（27b1c0d、先頭 ab7eb91 に固定）。`data_contract.yaml` v10（test_misc のスキップ条件、守られていない入口の検査 4 つ）、CLAUDE.md の「現状」「未決」を合わせた。

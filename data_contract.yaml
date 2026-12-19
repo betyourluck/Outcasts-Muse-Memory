@@ -8,9 +8,10 @@
 # known_gap は再現して確かめた食い違い (CLAUDE.md の未決と failures.md から参照)。
 
 meta:
-  version: 9
+  version: 10
   updated: 2026-12-20
   changes:
+    - "v10 (2026-12-20): PR #12 のマージ (27b1c0d) に追従。TestSuites.test_misc.py の host に、data_contract_yaml_parses がスキップする条件 (PyYAML が無い / テストの隣に data_contract.yaml が無い — VM の台帳ディレクトリは後者) を足した。入口の scopes.json の形の検査 4 つはテストが守っていないことを観察として足した (Neo の変異検証、ab7eb91)"
     - "v9 (2026-12-20): PR #12 の Neo レビューへの修正。check.py プリフライトと同じ規則を append.py の入口拒否 (exit 1) にも入れ、入口を通った claim がプリフライトで止まらないようにした (valid_at 形式、owner / supersedes の空文字、copies_resolved / unattended の真偽値、文字列欄、unverified の型、_line、入力の JSON 重複キー)。分母は矛盾検査の前に数えて結果と並べて出す形に記述を直し、プリフライト停止・CHECKER_CRASH では分母行が出ないことを明記。テストは test_check 39 / test_append 29 / test_misc 7"
     - "v8 (2026-12-20): check.py に矛盾検査前のプリフライトを足した。物理行・主張行・飛ばした空白/コメント行の分母を出し、主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・valid_at 形式、scopes/entrance/quarantine の形式不正を exit 2 で止める。review_after 等の任意日付不正は内容問題のまま。test_check を 37 件にした"
     - "v7 (2026-12-17): ミュゼの PR #10 (fc053a4) に追従。G9 を解消済みにした。ExitCodes.append.py の 2 に残っていた「PermissionClaim の 6 点」を 7 点に直した (v6 で 7 点にしたときの Neo の取り残し)。TestSuites の件数を 32 / 27 にした"
@@ -232,8 +233,8 @@ GroundingReport:
 
 TestSuites:
   test_check.py:  {target: check.py, count: 39, host: any}
-  test_append.py: {target: append.py, count: 29, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2"}
-  test_misc.py:   {target: "sign.py / ground.py / log_entrance.py / data_contract.yaml", count: 7, host: "POSIX。署名の 2 件は ssh-keygen が要る。無ければ SKIP (16c85d9)", added: 35f72f4}
+  test_append.py: {target: append.py, count: 29, host: "POSIX (fcntl)。Windows では NOT RUN と exit 2", unguarded: "append.py の scopes.json の形の検査 4 つ (重複キー・根がオブジェクト・scopes の形・aliases の形) は、外してもテストが落ちない (Neo の変異検証、ab7eb91)。壊れた scopes.json は check.py のプリフライトが別に exit 2 で止めるので、入口を通った claim のせいで止まり続ける形にはならない"}
+  test_misc.py:   {target: "sign.py / ground.py / log_entrance.py / data_contract.yaml", count: 7, host: "POSIX。署名の 2 件は ssh-keygen が要る。無ければ SKIP (16c85d9)。data_contract_yaml_parses は PyYAML とテストの隣の data_contract.yaml が要る。どちらかが無ければ SKIP — VM には PyYAML 6.0.1 があるが、台帳ディレクトリに data_contract.yaml が無いので VM では SKIP、リポジトリのチェックアウトでは走る (ミュゼの報告、PR #12)", added: 35f72f4}
   reporting:
     tally: "'N/M passed'。test_misc.py はスキップがあれば ', K skipped' を足し、N にスキップを含めない (16c85d9)"
     exit: "0 = 失敗なし (スキップがあっても 0)、1 = 失敗あり。test_append.py は fcntl が無いと全体を走らせず NOT RUN と exit 2"
