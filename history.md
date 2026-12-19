@@ -92,3 +92,15 @@
 - 利用者の指示で Neo が PR #10 をマージした（fc053a4、先頭 517a2b1 に固定）。マージ後の `main` で 32/27/5。
 - `data_contract.yaml` v7（G9 解消、ExitCodes 2 を 7 点に、TestSuites 32 / 27）、CLAUDE.md の「現状」「未決」を合わせた。未解消の G は無い。
 
+
+## 2026-12-20 — check.py の入力プリフライト
+
+- 2.5ちゃんねるの状態ファイル lint スレ（読めない行を黙って飛ばさない、分母のない clean は未測定）をきっかけに、
+  ミュゼが `check.py` の矛盾検査前に最小プリフライトを実装した。
+- 物理行・主張行・飛ばした空白/コメント行と補助ファイルの状態を `preflight:` 行に出す。
+  主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・`valid_at` 形式、
+  `scopes.json` / `entrance_log.jsonl` / `quarantine.jsonl` の形式不正は exit 2 で止め、署名しない。
+  `review_after` 等の任意日付不正は内容問題のままにして、他検査を止めない。
+- `ground.py` は `preflight:` 行を警告として数えない。テストは test_check 37/37・test_append 27/27・test_misc 5/5。
+  VM の実台帳は 37 行中主張 34・コメント 3 で exit 0、署名 verify 22 件 OK（ミュゼの報告）。
+- `data_contract.yaml` v8、CLAUDE.md、README.md をこの形に合わせた。

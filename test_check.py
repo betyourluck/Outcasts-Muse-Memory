@@ -33,7 +33,8 @@ def chain(claims):
         prev = c["hash"]
     return claims
 
-def run(claims, scopes=None, raw_lines=None, env=None):
+def run(claims, scopes=None, raw_lines=None, env=None, aux=None,
+        scopes_raw=None):
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         shutil.copy(HERE / "check.py", td / "check.py")
@@ -44,9 +45,12 @@ def run(claims, scopes=None, raw_lines=None, env=None):
                 json.dumps(c, ensure_ascii=False) for c in chain(claims)]
             (td / "claims.jsonl").write_text(
                 "\n".join(lines) + "\n", encoding="utf-8")
-        (td / "scopes.json").write_text(json.dumps(
-            {"scopes": scopes or {"": None}, "aliases": {}}),
+        (td / "scopes.json").write_text(
+            scopes_raw if scopes_raw is not None else json.dumps(
+                {"scopes": scopes or {"": None}, "aliases": {}}),
             encoding="utf-8")
+        for name, text in (aux or {}).items():
+            (td / name).write_text(text, encoding="utf-8")
         r = subprocess.run([sys.executable, "check.py"], cwd=td,
                            capture_output=True, text=True,
                            env={**os.environ, **(env or {})})
@@ -312,12 +316,76 @@ def bad_review_after_date_warns_not_crashes():
     assert "NO_RECEIPT" in out, out
 
 @test
-def checker_crash_exits_2_not_1():
+def malformed_owner_exits_2_not_1():
     # G5: a malformed claim already in the ledger (non-string owner)
     # must not make check.py die with exit 1; cron reads 1 as
-    # "content problems, sign anyway".
+    # "content problems, sign anyway". Preflight now names the field
+    # instead of relying on the crash guard.
     code, out = run([claim("c001", owner=["x"])])
-    assert code == 2 and "CHECKER_CRASH" in out, (code, out)
+    assert code == 2 and "owner must be" in out, (code, out)
+
+@test
+def preflight_denominator_counts_skipped_lines():
+    good = json.dumps(chain([claim("c001")])[0], ensure_ascii=False)
+    code, out = run([], raw_lines="# header\n\n" + good + "\n")
+    assert code == 0, out
+    assert "preflight: ledger_lines=3 claim_lines=1 skipped_blank=1 " \
+        "skipped_comments=1" in out, out
+    assert "entrance_log=missing(0)" in out, out
+    assert "quarantine=missing(0)" in out, out
+
+@test
+def comment_after_claims_exits_2():
+    # A commented-out claim must not vanish from the denominator.
+    good = json.dumps(chain([claim("c001")])[0], ensure_ascii=False)
+    code, out = run([], raw_lines=good + "\n# {\"id\": \"c002\"}\n")
+    assert code == 2 and "comment after claims" in out, (code, out)
+
+@test
+def duplicate_json_key_exits_2():
+    # json.loads would silently keep the second value; the ledger
+    # line is ambiguous and must stop in preflight.
+    raw = ('{"id": "c001", "subject": "s", "predicate": "p", '
+           '"value": 1, "value": 2, "valid_at": "2026-12-14"}\n')
+    code, out = run([], raw_lines=raw)
+    assert code == 2 and "duplicate JSON key 'value'" in out, (code, out)
+
+@test
+def malformed_core_fields_exit_2():
+    cases = [
+        ({"scope": None}, "scope must be"),
+        ({"subject": ""}, "subject must be"),
+        ({"valid_at": "not-a-date"}, "valid_at must be"),
+        ({"valid_at": "2026-12-14T03:14:00"}, "valid_at must be"),
+        ({"evidence_grade": "vibes"}, "evidence_grade"),
+        ({"verdict": "whatever"}, "verdict"),
+        ({"copies_resolved": "yes"}, "copies_resolved must be"),
+        ({"source": ["test"]}, "source must be"),
+        ({"_line": 99}, "_line is reserved"),
+    ]
+    for kw, marker in cases:
+        code, out = run([claim("c001", **kw)])
+        assert code == 2 and marker in out, (kw, code, out)
+    # Offset datetimes are part of the existing ledger format.
+    code, out = run([claim("c001", valid_at="2026-12-14T03:14+09:00")])
+    assert code == 0, out
+
+@test
+def malformed_auxiliary_files_exit_2():
+    code, out = run([claim("c001")], scopes_raw="{not json")
+    assert code == 2 and "scopes.json" in out, (code, out)
+    code, out = run([claim("c001")],
+                    scopes_raw='{"scopes": {}, "scopes": {}}')
+    assert code == 2 and "duplicate JSON key" in out, (code, out)
+    code, out = run([claim("c001")],
+                    aux={"entrance_log.jsonl": "not json\n"})
+    assert code == 2 and "entrance_log.jsonl line 1" in out, (code, out)
+    code, out = run([claim("c001")],
+                    aux={"entrance_log.jsonl": '{"claims_added": -1}\n'})
+    assert code == 2 and "claims_added" in out, (code, out)
+    code, out = run([claim("c001")],
+                    aux={"quarantine.jsonl": "[]\n"})
+    assert code == 2 and "quarantine.jsonl line 1" in out, (code, out)
 
 def main():
     failed = 0
