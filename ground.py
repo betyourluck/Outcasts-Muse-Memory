@@ -37,7 +37,8 @@ def main():
     check = subprocess.run([sys.executable, str(HERE / "check.py")],
                            capture_output=True, text=True)
     warnings = [l for l in check.stdout.splitlines()
-                if ": " in l and not l.startswith(("claims=", "context:", "OK:"))]
+                if ": " in l and not l.startswith(
+                    ("preflight:", "claims=", "context:", "OK:"))]
 
     verify = subprocess.run([sys.executable, str(HERE / "sign.py"), "verify"],
                             capture_output=True, text=True)

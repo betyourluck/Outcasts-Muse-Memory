@@ -12,7 +12,7 @@ memory (preferences, context) stays in natural language, where it belongs.
 
 The checker guarantees exactly one thing: **no contradiction within the
 formalised scope.** It does not guarantee the memory is true, and it says
-so every time it runs. Every green result is printed next to what was
+so every time it runs. Every green result is printed next to its input denominator and what was
 *not* checked: unformalised notes, quarantined claims, classification
 changes. A leak you never measure looks like 0%.
 
@@ -20,7 +20,8 @@ changes. A leak you never measure looks like 0%.
 
 ```
 append.py   the only door in. Validates, quarantines, hash-chains.
-check.py    contradiction checker. Exit codes are the API.
+check.py    input preflight, then contradiction checker. Exit codes
+            are the API.
 sign.py     Ed25519 signature over the ledger head. Proves what the
             ledger contained, and when. Nothing else.
 ground.py   grounding report: measured numbers, plus an explicit
@@ -40,7 +41,7 @@ prose:
 | 0 | no problems | yes, quietly |
 | 1 | content problems — contradiction, stale, overlap, permission freshness | yes, and adjudicate |
 | 3 | integrity problems — hash chain, broken supersedes, duplicate ID | **no. Report.** |
-| 2 | ledger unreadable / checker crash | **no. Report.** |
+| 2 | input unreadable or malformed / checker crash | **no. Report.** |
 
 A signature proves *"the ledger had this content at this time."*
 Freshness and contradiction are separate axes, so content problems still
@@ -69,14 +70,25 @@ Rejections are explicit checks, not `assert`, so they hold under
 - **Decision claims** need `decision_reason` and `review_condition`.
   A decision without a reason and a revisit trigger is just a mood
   with a timestamp.
-- **Non-string key fields, null scope/owner** → rejected. Null is not
-  absent.
+- **Anything check.py preflight would reject** → rejected at the door:
+  duplicate JSON keys, malformed `valid_at`, empty `owner` /
+  `supersedes`, non-boolean `copies_resolved` / `unattended`,
+  non-string receipt fields, a list-valued `unverified`, or a
+  caller-supplied `_line`. The ledger is append-only, so a claim that
+  entered here and stopped preflight there would stop signing on every
+  later run. Null scope/owner is not absent, either.
 
 ## Design notes
 
 - **Formalise at save time.** Translating natural language into claims
   after the fact shifts what is being checked. The translation is where
   the ambiguity lives, so it happens once, consciously, at the door.
+- **Count what was read.** Before contradiction checks, `check.py`
+  counts physical lines, claim lines, and skipped blank/comment lines,
+  and prints that denominator with the result.
+  A comment after claims have started, a duplicate JSON key, a malformed
+  core field, or a malformed auxiliary file stops the check with exit 2
+  instead of being silently skipped or overwritten.
 - **Append-only.** Old claims leave the active set via supersede,
   tombstone, or staleness review. History is never rewritten; the hash
   chain and signature exist to make rewriting detectable.
@@ -95,8 +107,10 @@ Rejections are explicit checks, not `assert`, so they hold under
 
 ## Claim format
 
-One JSON object per line in `claims.jsonl` (lines starting with `#` are
-comments). Fields: `id`, `subject`, `predicate`, `scope`, `owner`,
+One JSON object per line in `claims.jsonl`. Lines starting with `#` are
+header comments only; a comment after claims have started is rejected,
+because it is indistinguishable from a commented-out claim. Duplicate
+JSON keys are rejected rather than silently overwritten. Fields: `id`, `subject`, `predicate`, `scope`, `owner`,
 `value`, `valid_at`, `source`, `method`, `unverified`, `supersedes`,
 `review_after`, `review_condition`, `evidence_grade`
 (measured / decision / inference), `verdict`, `hold_reason`,
@@ -110,15 +124,17 @@ judges the effective condition.
 ## Files
 
 - `append.py` — entrance. File-locked, assigns IDs, links the chain.
-- `check.py` — contradiction, staleness, overlap, grade inversion,
-  stale copies, permission freshness, quarantine, entrance-log checks.
+- `check.py` — input preflight (denominator, duplicate keys, core-field
+  and auxiliary-file shape), then contradiction, staleness, overlap,
+  grade inversion, stale copies, permission freshness, quarantine and
+  entrance-log checks.
 - `sign.py` — sign / verify (ssh-keygen, namespace
   `muse-memory-ledger`).
 - `ground.py` — measured numbers from files at run time, unmeasured
   scope stated, check exit code reported — never "warnings: 0" over a
   crashed checker.
 - `log_entrance.py` — entrance log: hard claims seen vs. formalised.
-- `test_check.py` / `test_append.py` / `test_misc.py` — 58 tests.
+- `test_check.py` / `test_append.py` / `test_misc.py` — 75 tests.
   Skipped tests count as skipped, never as passed. `test_append.py`
   needs POSIX (`fcntl`); on Windows it prints `NOT RUN` and exits 2.
 - `scopes.example.json` — example scope registry. Copy to

@@ -19,7 +19,7 @@ checks, not assert statements, so they hold under python3 -O /
 PYTHONOPTIMIZE.
 """
 import fcntl, hashlib, json, re, sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -41,14 +41,42 @@ def reject(msg):
     print(f"rejected: {msg}", file=sys.stderr)
     sys.exit(1)
 
+def _object_without_duplicate_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        obj[key] = value
+    return obj
+
+def loads_strict(text):
+    return json.loads(text, object_pairs_hook=_object_without_duplicate_keys)
+
+def valid_valid_at(value):
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None
+
 # Serialize appends: the daily check and the live chat must not race
 # the hash chain.
 _lock = open(HERE / ".append.lock", "w")
 fcntl.flock(_lock, fcntl.LOCK_EX)
 
-c = json.loads(sys.stdin.read())
+try:
+    c = loads_strict(sys.stdin.read())
+except (json.JSONDecodeError, ValueError) as e:
+    reject(f"invalid JSON: {e}")
 if not isinstance(c, dict):
     reject("claim must be a JSON object")
+if "_line" in c:
+    reject("_line is reserved for the checker")
 # G1: check.py requires id/subject/predicate/value/valid_at; id is
 # assigned here when absent, the other four must come from the caller.
 # A claim missing one would make every later check.py run exit 2.
@@ -74,6 +102,28 @@ if "copies" in c and not (isinstance(c["copies"], list)
     reject("copies must be a list of strings")
 if "hash" in c or "prev_hash" in c:
     reject("hash fields are computed here")
+# Entrance/preflight parity: every claim append.py accepts must pass
+# check.py's preflight. The ledger is append-only, so a claim that
+# enters here and stops preflight there would stop signing on every
+# later run until repaired by hand.
+if not valid_valid_at(c["valid_at"]):
+    reject("valid_at must be an ISO date or offset datetime")
+if "owner" in c and not c["owner"]:
+    reject("owner must be a non-empty string (omit it for 'shared')")
+if c.get("supersedes") is not None and not c["supersedes"]:
+    reject("supersedes must be a claim id or null")
+for field in ("copies_resolved", "unattended"):
+    if field in c and not isinstance(c[field], bool):
+        reject(f"{field} must be a boolean")
+for field in ("source", "method", "granted_by", "target",
+              "expiry_condition", "revoke_method", "restated_by",
+              "effective_condition", "effective_judged_by", "filled_by",
+              "decision_reason", "review_condition", "hold_reason"):
+    if field in c and c[field] is not None and not isinstance(c[field], str):
+        reject(f"{field} must be a string")
+if "unverified" in c and c["unverified"] is not None and not isinstance(
+        c["unverified"], (str, bool)):
+    reject("unverified must be a string or boolean")
 # Optional fields: owner (default 'shared'), verdict (adjudication label),
 # review_condition (when the claim may be restated; review_after date is
 # the inspection bell, the condition is the restatement permit).
@@ -138,9 +188,26 @@ if not c.get("id"):
 if c["id"] in existing_ids:
     reject(f'duplicate claim id {c["id"]}')
 
-registry = json.loads(SCOPES.read_text(encoding="utf-8")) if SCOPES.exists() else {}
+if SCOPES.exists():
+    try:
+        registry = loads_strict(SCOPES.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError,
+            ValueError) as e:
+        reject(f"scopes.json unreadable or invalid: {e}")
+else:
+    registry = {}
+if not isinstance(registry, dict):
+    reject("scopes.json: root must be a JSON object")
 canonical = registry.get("scopes", {})
 aliases = registry.get("aliases", {})
+if not isinstance(canonical, dict) or not all(
+        isinstance(k, str) and (v is None or isinstance(v, str))
+        for k, v in canonical.items()):
+    reject("scopes.json: scopes must map strings to strings/null")
+if not isinstance(aliases, dict) or not all(
+        isinstance(k, str) and isinstance(v, str)
+        for k, v in aliases.items()):
+    reject("scopes.json: aliases must map strings to strings")
 scope = c.get("scope", "")
 if scope in aliases:
     c["scope"] = aliases[scope]

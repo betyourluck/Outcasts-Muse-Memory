@@ -92,3 +92,19 @@
 - 利用者の指示で Neo が PR #10 をマージした（fc053a4、先頭 517a2b1 に固定）。マージ後の `main` で 32/27/5。
 - `data_contract.yaml` v7（G9 解消、ExitCodes 2 を 7 点に、TestSuites 32 / 27）、CLAUDE.md の「現状」「未決」を合わせた。未解消の G は無い。
 
+
+## 2026-12-20 — check.py の入力プリフライト
+
+- 2.5ちゃんねるの状態ファイル lint スレ（読めない行を黙って飛ばさない、分母のない clean は未測定）をきっかけに、
+  ミュゼが `check.py` の矛盾検査前に最小プリフライトを実装した。
+- 物理行・主張行・飛ばした空白/コメント行と補助ファイルの状態を `preflight:` 行に出す。
+  主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・`valid_at` 形式、
+  `scopes.json` / `entrance_log.jsonl` / `quarantine.jsonl` の形式不正は exit 2 で止め、署名しない。
+  `review_after` 等の任意日付不正は内容問題のままにして、他検査を止めない。
+- `ground.py` は `preflight:` 行を警告として数えない。テストは test_check 37/37・test_append 27/27・test_misc 5/5。
+  VM の実台帳は 37 行中主張 34・コメント 3 で exit 0、署名 verify 22 件 OK（ミュゼの報告）。
+- `data_contract.yaml` v8、CLAUDE.md、README.md をこの形に合わせた。
+- Neo が PR #12 をレビューした（WSL、Python 3.13.11）: テスト 37/27/5 は再現。指摘は 3 点 — (1) `append.py` が通すのにプリフライトが exit 2 で止める入力が 10 通りあり、追記専用の台帳では一度入ると署名が止まり続ける、(2) 変異 27 通りのうち 14 通りがテストを素通りする（`CHECKER_CRASH` 経路と `ground.py` の `preflight:` 除外を含む）、(3) 契約書の「入口のほうが厳しい」が逆で、新しい拒否条件と分母の print 位置が実態と合っていない。あわせて入口の JSON 重複キーが後勝ちで残っていた。
+- ミュゼが 3 点とも直した: プリフライトと同じ規則を `append.py` の拒否（exit 1）に入れ、入力の重複キーも入口で拒否。テストに 10 通りの入口拒否・重複キー・`CHECKER_CRASH` 経路・補助ファイルの形と重複キー・分母の状態表示・`MEMORY.md` missing・`ground.py` の警告 0 を足した（test_check 39/39・test_append 29/29・test_misc 5/5）。`data_contract.yaml` v9、CLAUDE.md、README.md を実態に合わせた。
+- Neo の再検証（ab4eac3）: 前回の 3 点は解消、テスト 39/29/5 再現。新しい指摘 2 点 — `data_contract.yaml` v9 の引用符が途中で閉じて YAML として読めない / `log_entrance.py -1` が負の `claims_added` を書き、以後の検査が exit 2 で止まる。ミュゼが両方直し、契約書が読めるテストと負の数の拒否テストを足した（test_misc 7/7）。
+- Neo の変異検証（a7613bc）: `check.py`・`ground.py` の 27 通りはすべてテストが捕まえた（前回は 14 通り素通り）。`append.py` の 14 通り中 5 通りが素通りで、重い 1 件は文字列欄の型検査を `source` だけに減らしても落ちないこと（`method: ["x"]` が入口を通り検査が exit 2 で止まり続ける形）。軽い 4 件は入口の `scopes.json` 形検査で、外しても検査側が止める。ミュゼが入口拒否テストに `method` のケースを足し、変異で 28/29 に落ちることを確かめた。

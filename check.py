@@ -6,6 +6,10 @@ Ledger: claims.jsonl, one JSON object per line (a verification receipt):
   unverified, supersedes (id or null), review_after (ISO date or null)
 
 Checks (formalised scope only; says nothing about truth).
+Before contradiction checks, a preflight pass proves the inputs were
+read completely: physical/claim/skipped line counts are printed,
+duplicate JSON keys and malformed core claim fields are rejected, and
+the auxiliary files (scopes, entrance log, quarantine) must parse.
 Exit codes (cron branches on the number, not on output text):
   0 = no problems. Sign.
   1 = content problems (CONTRADICTION, STALE, OVERLAP, PERMISSION_*,
@@ -16,9 +20,12 @@ Exit codes (cron branches on the number, not on output text):
       or suspected contradiction.
   3 = integrity problems (HASH_CHAIN, BROKEN_CHAIN incl. self/cyclic
       supersedes, DUPLICATE_ID). Do not sign; report.
-  2 = ledger unreadable (missing, invalid JSON, missing keys).
-  Green is never shown alone: unformalised scope, quarantine count and
-  classification changes are always printed alongside.
+  2 = input unreadable or malformed (missing ledger, invalid JSON,
+      duplicate JSON keys, missing/mistyped core fields, malformed
+      auxiliary files). Do not sign; report.
+  Green is never shown alone: input denominator, unformalised scope,
+  quarantine count and classification changes are always printed
+  alongside.
 """
 import hashlib, json, sys
 from datetime import date, datetime
@@ -27,33 +34,122 @@ from zoneinfo import ZoneInfo
 
 LEDGER = Path(__file__).with_name("claims.jsonl")
 SCOPES = Path(__file__).with_name("scopes.json")
+ENTRANCE_LOG = Path(__file__).with_name("entrance_log.jsonl")
+QUARANTINE = Path(__file__).with_name("quarantine.jsonl")
+
+def preflight_fail(message):
+    print(f"error: preflight: {message}", file=sys.stderr)
+    sys.exit(2)
+
+def _object_without_duplicate_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        obj[key] = value
+    return obj
+
+def loads_strict(text):
+    return json.loads(text, object_pairs_hook=_object_without_duplicate_keys)
+
+def read_text_or_fail(path, label):
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        preflight_fail(f"{label} unreadable: {e}")
+
+def valid_valid_at(value):
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    # A bare datetime is ambiguous; ledger timestamps carry an offset.
+    return parsed.tzinfo is not None
+
+def validate_claim(c, line_number):
+    label = f"claims.jsonl line {line_number}"
+    if "_line" in c:
+        preflight_fail(f"{label}: _line is reserved for the checker")
+    for required in ("id", "subject", "predicate", "value", "valid_at"):
+        if required not in c:
+            preflight_fail(f"{label}: missing key {required!r}")
+    for field in ("id", "subject", "predicate"):
+        if not isinstance(c[field], str) or not c[field]:
+            preflight_fail(f"{label}: {field} must be a non-empty string")
+    if not isinstance(c["valid_at"], str) or not valid_valid_at(c["valid_at"]):
+        preflight_fail(
+            f"{label}: valid_at must be an ISO date or offset datetime")
+    if "scope" in c and not isinstance(c["scope"], str):
+        preflight_fail(f"{label}: scope must be a string (omit it for '')")
+    if "owner" in c and (not isinstance(c["owner"], str) or not c["owner"]):
+        preflight_fail(
+            f"{label}: owner must be a non-empty string (omit it for 'shared')")
+    if "supersedes" in c and c["supersedes"] is not None and (
+            not isinstance(c["supersedes"], str) or not c["supersedes"]):
+        preflight_fail(f"{label}: supersedes must be a claim id or null")
+    if "evidence_grade" in c and c["evidence_grade"] not in (
+            "measured", "decision", "inference"):
+        preflight_fail(f"{label}: evidence_grade is not a known grade")
+    if "verdict" in c and c["verdict"] not in (
+            "exception", "contradiction", "scope_coarse"):
+        preflight_fail(f"{label}: verdict is not a known verdict")
+    for field in ("copies_resolved", "unattended"):
+        if field in c and not isinstance(c[field], bool):
+            preflight_fail(f"{label}: {field} must be a boolean")
+    # Receipt/decision/permission text fields: absence or emptiness is
+    # a content problem handled later (NO_RECEIPT and friends), but a
+    # non-string value is malformed input, not a judgement call.
+    for field in ("source", "method", "granted_by", "target",
+                  "expiry_condition", "revoke_method", "restated_by",
+                  "effective_condition", "effective_judged_by", "filled_by",
+                  "decision_reason", "review_condition", "hold_reason"):
+        if field in c and c[field] is not None and not isinstance(c[field], str):
+            preflight_fail(f"{label}: {field} must be a string")
+    if "unverified" in c and c["unverified"] is not None and not isinstance(
+            c["unverified"], (str, bool)):
+        preflight_fail(f"{label}: unverified must be a string or boolean")
 
 def load():
     if not LEDGER.exists():
         print(f"error: ledger not found: {LEDGER}", file=sys.stderr)
         sys.exit(2)
     claims = []
-    for n, line in enumerate(LEDGER.read_text(encoding="utf-8").splitlines(), 1):
-        line = line.strip()
-        if not line or line.startswith("#"):
+    stats = {"physical_lines": 0, "claim_lines": 0,
+             "skipped_blank": 0, "skipped_comments": 0}
+    text = read_text_or_fail(LEDGER, "claims.jsonl")
+    for n, raw_line in enumerate(text.splitlines(), 1):
+        stats["physical_lines"] += 1
+        line = raw_line.strip()
+        if not line:
+            stats["skipped_blank"] += 1
+            continue
+        if line.startswith("#"):
+            # Header comments are part of the format. A comment after
+            # claims have started is indistinguishable from a claim
+            # that was commented out, so it stops the check instead
+            # of being silently skipped.
+            if claims:
+                preflight_fail(
+                    f"claims.jsonl line {n}: comment after claims started; "
+                    "refusing to skip it silently")
+            stats["skipped_comments"] += 1
             continue
         try:
-            c = json.loads(line)
-        except json.JSONDecodeError as e:
-            print(f"error: claims.jsonl line {n}: invalid JSON: {e}", file=sys.stderr)
-            sys.exit(2)
+            c = loads_strict(line)
+        except (json.JSONDecodeError, ValueError) as e:
+            preflight_fail(f"claims.jsonl line {n}: invalid JSON: {e}")
         if not isinstance(c, dict):
-            print(f"error: claims.jsonl line {n}: not a JSON object",
-                  file=sys.stderr)
-            sys.exit(2)
-        for required in ("id", "subject", "predicate", "value", "valid_at"):
-            if required not in c:
-                print(f"error: claims.jsonl line {n}: missing key {required!r}",
-                      file=sys.stderr)
-                sys.exit(2)
+            preflight_fail(f"claims.jsonl line {n}: not a JSON object")
+        validate_claim(c, n)
         c["_line"] = n
         claims.append(c)
-    return claims
+        stats["claim_lines"] += 1
+    return claims, stats
 
 def key(c):
     # owner: which individual/shelf the claim belongs to ('shared' default).
@@ -64,8 +160,44 @@ def key(c):
 
 def load_scopes():
     if not SCOPES.exists():
-        return {}
-    return json.loads(SCOPES.read_text(encoding="utf-8")).get("scopes", {})
+        return {}, "missing(0)"
+    try:
+        registry = loads_strict(read_text_or_fail(SCOPES, "scopes.json"))
+    except (json.JSONDecodeError, ValueError) as e:
+        preflight_fail(f"scopes.json: invalid JSON: {e}")
+    if not isinstance(registry, dict):
+        preflight_fail("scopes.json: root must be a JSON object")
+    scopes = registry.get("scopes", {})
+    aliases = registry.get("aliases", {})
+    if not isinstance(scopes, dict) or not all(
+            isinstance(k, str) and (v is None or isinstance(v, str))
+            for k, v in scopes.items()):
+        preflight_fail("scopes.json: scopes must map strings to strings/null")
+    if not isinstance(aliases, dict) or not all(
+            isinstance(k, str) and isinstance(v, str)
+            for k, v in aliases.items()):
+        preflight_fail("scopes.json: aliases must map strings to strings")
+    return scopes, f"loaded({len(scopes)})"
+
+def load_jsonl_aux(path, label):
+    if not path.exists():
+        return [], "missing(0)"
+    entries = []
+    blank = 0
+    text = read_text_or_fail(path, label)
+    for n, raw_line in enumerate(text.splitlines(), 1):
+        line = raw_line.strip()
+        if not line:
+            blank += 1
+            continue
+        try:
+            entry = loads_strict(line)
+        except (json.JSONDecodeError, ValueError) as e:
+            preflight_fail(f"{label} line {n}: invalid JSON: {e}")
+        if not isinstance(entry, dict):
+            preflight_fail(f"{label} line {n}: not a JSON object")
+        entries.append(entry)
+    return entries, f"loaded({len(entries)},blank={blank})"
 
 def ancestors(scope, parents):
     """scope itself plus every ancestor up to '' (cycle-safe)."""
@@ -78,7 +210,21 @@ def ancestors(scope, parents):
     return seen
 
 def main():
-    claims = load()
+    # Preflight: every input the checker will rely on must parse and
+    # be counted before any contradiction judgement is made. A green
+    # result over a partially-read input is the failure this prevents.
+    claims, ledger_stats = load()
+    parents, scopes_status = load_scopes()
+    entrance_entries, entrance_status = load_jsonl_aux(
+        ENTRANCE_LOG, "entrance_log.jsonl")
+    for n, entry in enumerate(entrance_entries, 1):
+        added = entry.get("claims_added", 0)
+        if not isinstance(added, int) or isinstance(added, bool) or added < 0:
+            preflight_fail(
+                f"entrance_log.jsonl entry {n}: claims_added must be a "
+                "non-negative integer")
+    quarantine_entries, quarantine_status = load_jsonl_aux(
+        QUARANTINE, "quarantine.jsonl")
     problems = []
 
     # Hash chain: each claim carries prev_hash and hash =
@@ -207,7 +353,6 @@ def main():
                     f'{c["id"]} superseded but copies not declared resolved: '
                     f'{c["copies"]}'))
 
-    parents = load_scopes()
     for c in active:
         scope = c.get("scope", "")
         if scope and scope not in parents:
@@ -247,29 +392,16 @@ def main():
 
     # Entrance log: each record-closing leaves {claims_added: N}. A long
     # run of zeros while corrections happen means the entrance died.
-    elog = Path(__file__).with_name("entrance_log.jsonl")
-    if elog.exists():
-        entries = []
-        for n, l in enumerate(elog.read_text(encoding="utf-8").splitlines(), 1):
-            if not l.strip():
-                continue
-            try:
-                entries.append(json.loads(l))
-            except json.JSONDecodeError as e:
-                problems.append(("ENTRANCE",
-                    f"entrance_log.jsonl line {n}: invalid JSON: {e}"))
-        recent = entries[-30:]
-        if len(recent) >= 10 and all(e.get("claims_added", 0) == 0 for e in recent):
-            problems.append(("ENTRANCE",
-                f"last {len(recent)} entrance log entries all claim 0 added; "
-                f"entrance may be ritual-only"))
+    # (Parsing happened in preflight; malformed lines exit 2 there.)
+    recent = entrance_entries[-30:]
+    if len(recent) >= 10 and all(e.get("claims_added", 0) == 0 for e in recent):
+        problems.append(("ENTRANCE",
+            f"last {len(recent)} entrance log entries all claim 0 added; "
+            f"entrance may be ritual-only"))
 
-    quarantine = Path(__file__).with_name("quarantine.jsonl")
-    pending = ([l for l in quarantine.read_text(encoding="utf-8").splitlines() if l.strip()]
-               if quarantine.exists() else [])
-    if pending:
+    if quarantine_entries:
         problems.append(("QUARANTINE",
-            f"{len(pending)} claim(s) awaiting scope adjudication "
+            f"{len(quarantine_entries)} claim(s) awaiting scope adjudication "
             f"in quarantine.jsonl"))
 
     # Ledger dates (review_after, hold_until, last_restated_at) are
@@ -351,13 +483,24 @@ def main():
     # quarantine count and recent classification changes alongside, so
     # "no contradiction" is not read as "correct".
     memory_md = Path.home() / "MEMORY.md"
-    bullets = 0
     if memory_md.exists():
-        bullets = sum(1 for l in memory_md.read_text(encoding="utf-8").splitlines()
-                      if l.strip().startswith("- "))
-    qn = len(pending)
+        try:
+            bullets = sum(
+                1 for l in memory_md.read_text(encoding="utf-8").splitlines()
+                if l.strip().startswith("- "))
+        except (OSError, UnicodeDecodeError):
+            bullets = "unreadable"
+    else:
+        bullets = "missing"
+    qn = len(quarantine_entries)
     class_changes = [c for c in claims
                      if c.get("predicate") == "classification_change"]
+    print(f"preflight: ledger_lines={ledger_stats['physical_lines']} "
+          f"claim_lines={ledger_stats['claim_lines']} "
+          f"skipped_blank={ledger_stats['skipped_blank']} "
+          f"skipped_comments={ledger_stats['skipped_comments']} "
+          f"scopes={scopes_status} entrance_log={entrance_status} "
+          f"quarantine={quarantine_status}")
     print(f"claims={len(claims)} active={len(active)} superseded={len(superseded)}")
     print(f"context: formalised={len(active)} active claims; "
           f"unformalised=MEMORY.md {bullets} bullets (not checked); "
