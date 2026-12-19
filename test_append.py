@@ -382,6 +382,7 @@ def preflight_rejected_claims_rejected_at_entrance():
         ({"copies_resolved": "yes"}, "copies_resolved must be"),
         ({"unattended": 1}, "unattended must be"),
         ({"source": ["t"]}, "source must be"),
+        ({"method": ["t"]}, "method must be"),
         ({"unverified": ["x"]}, "unverified must be"),
         ({"_line": 5}, "_line is reserved"),
     )
