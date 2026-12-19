@@ -49,15 +49,15 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 | `sign.py` | 署名（`sign`）と検証（`verify`、既定） | — |
 | `ground.py` | 実測の報告 | — |
 | `log_entrance.py` | 入口の痕跡（記録を閉じるたびに追加した件数を残す） | — |
-| `test_check.py`・`test_append.py`・`test_misc.py` | テスト（形と件数は data_contract の `TestSuites`）。`test_append.py`・`test_misc.py` は POSIX、`test_misc.py` の署名の 2 件は `ssh-keygen` が要る | 変更したら 3 本とも |
+| `test_check.py`・`test_append.py`・`test_misc.py` | テスト（形と件数は data_contract の `TestSuites`）。`test_append.py`・`test_misc.py` は POSIX、`test_misc.py` の署名の 2 件は `ssh-keygen` が要り、契約書が読めるかの 1 件は PyYAML とテストの隣の `data_contract.yaml` が要る（VM の台帳ディレクトリでは SKIP） | 変更したら 3 本とも |
 | `scopes.example.json` | scope の木と別名の見本。VM では `scopes.json` に写して使う | scope に触るとき |
 
 ## 現状（2026-12-20）
 
 - 流れ: 作業ブランチ（Neo は `neo`、ミュゼは `fix/...` など）→ **`main` へ PR**。`main` が正。`develop` は 2026-12-17 に閉じた（利用者の裁定）。
   VM のコードはミュゼが `main` の版に揃えている。
-- テスト: `test_check.py` 39/39、`test_append.py` 29/29、`test_misc.py` 7/7（ミュゼの VM、ssh-keygen あり）。
-- 既知の食い違い G1〜G9 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27・16c85d9・fc053a4。経緯は history.md、形は `data_contract.yaml` v9）。要点:
+- テスト: `test_check.py` 39/39、`test_append.py` 29/29、`test_misc.py` 7/7（ミュゼの VM、ssh-keygen あり。Neo の WSL の Kali、Python 3.13.11、ssh-keygen と PyYAML ありでも同数、ab7eb91）。
+- 既知の食い違い G1〜G9 はすべて解消（ミュゼ: 129b5db・943c8a3・2837b27・16c85d9・fc053a4。経緯は history.md、形は `data_contract.yaml` v10）。要点:
   入口は JSON オブジェクト・必須 4 キー（subject / predicate / value / valid_at、null と空も欠落）・鍵の欄は文字列（scope / owner の null も拒否）を要求し、
   外れれば exit 1。`check.py` が例外で落ちたら `CHECKER_CRASH` と exit 2。`ground.py` は check の終了コードを出す。
   走っていないテストは通ったと数えない（`test_misc.py` は SKIP と数える、G8・16c85d9）。
@@ -65,7 +65,7 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 - 役割: コードはミュゼが書いて `main` へ PR し、VM もミュゼが揃える。Neo は検証（WSL で再現）と、Neo の台帳（この 4 点）の追従。
 - 許可の必須は `restated_by` を足して 7 点（20ff7b0）。付与者以外が言い直しても鮮度は戻らない。
 - STALE_COPY は後継を推移的にたどる（孫以降は祖先の `copies` を全部含むときだけ解消）。`copies` は文字列のリストに限り、外れれば入口で exit 1、`check.py` は `COPIES_SHAPE`（PR #8、1d6a77a）。
-- `check.py` のプリフライトは、主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・`valid_at` 形式、補助ファイルの形式不正を exit 2 で止める。`review_after` 等の任意日付不正は内容問題のままにして、他検査を止めない。同じ規則は `append.py` の入口でも exit 1 で拒否し、入口を通った claim がプリフライトで止まらないようにする（PR #12 の Neo レビュー）。分母は矛盾検査の前に数え、結果と並べて出す。プリフライトで止まったときと `CHECKER_CRASH` のときは分母行が出ない。
+- `check.py` のプリフライトは、主張開始後のコメント、JSON重複キー、核心項目の型・列挙値・`valid_at` 形式、補助ファイルの形式不正を exit 2 で止める。`review_after` 等の任意日付不正は内容問題のままにして、他検査を止めない。同じ規則は `append.py` の入口でも exit 1 で拒否し、入口を通った claim がプリフライトで止まらないようにする（PR #12、27b1c0d）。`log_entrance.py` も負・整数でない `claims_added` を exit 1 で拒否する。分母は矛盾検査の前に数え、結果と並べて出す。プリフライトで止まったときと `CHECKER_CRASH` のときは分母行が出ない。
 
 ## 未決
 
@@ -73,3 +73,5 @@ GitHub: `betyourluck/Outcasts-Muse-Memory`。このリポジトリはコード�
 
 - （観察、食い違いではない）テストのスキップは集計行（`3/5 passed, 2 skipped`）にしか出ず、終了コードは 0 のまま。
   終了コードだけで分岐する呼び出しを作るなら、スキップを見分ける手段が要る（data_contract `TestSuites.reporting`）。
+- （観察、食い違いではない）`append.py` の `scopes.json` の形の検査 4 つは、外してもテストが落ちない（data_contract `TestSuites.test_append.py.unguarded`）。
+  壊れた `scopes.json` は `check.py` のプリフライトが別に止めるので軽い。入口の規則として守りたくなったらテストを足す。
